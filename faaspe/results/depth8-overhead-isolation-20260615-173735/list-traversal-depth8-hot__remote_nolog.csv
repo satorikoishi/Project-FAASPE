@@ -1,0 +1,2 @@
+name,num_op,strategy,access,total_time,native_count,func_count,pushback_count,arbiter_mean_us,arbiter_max_us,profiler_mean_us,profiler_max_us,profiler_fallback_count,profiler_fallback_invocations,profiler_recheck_count,profiler_override,median,p90,p99,max,min,mean,success tput,abort tput
+8,100,remote,hot,0.09378409385681152,0,100,0,0.0,0.0,0.0,0.0,0,0,0,,0.9096860885620117,1.03302001953125,1.0735368728637702,1.1854171752929688,0.6225109100341797,0.8960676193237305,1066.28,0.00

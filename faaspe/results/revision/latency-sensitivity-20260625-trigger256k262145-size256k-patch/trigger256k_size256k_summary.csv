@@ -1,0 +1,2 @@
+"sweep","depth","object_size","variant","cache_latency_scale","trigger_threshold_bytes","runs","median_of_median_ms","min_median_ms","max_median_ms","lower_delta_ms","upper_delta_ms","range_ms","lower_delta_pct","upper_delta_pct","range_pct"
+"size","1","262144","faaspe-trigger256k","1.0","262145","5","2.043009","1.644492","2.241015","0.398517","0.198007","0.596523","19.51","9.69","29.20"

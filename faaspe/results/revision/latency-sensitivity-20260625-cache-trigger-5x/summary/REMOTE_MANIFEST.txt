@@ -1,0 +1,7 @@
+CloudLab latency sensitivity outputs
+remote_base=results/revision/latency-sensitivity-20260625-cache-trigger-5x
+repeats=5
+depth_variants=faaspe-cache075,faaspe-cache100,faaspe-cache125
+size_variants=faaspe-trigger64k,faaspe-trigger100k,faaspe-trigger256k
+depths=1,2,4,6,8
+object_sizes=1024,4096,16384,65536,262144,1048576

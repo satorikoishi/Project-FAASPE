@@ -1,0 +1,36 @@
+Commit used:
+8a9d395 Add arbiter latency sensitivity variants
+
+CloudLab host:
+jinwei@pc765.emulab.net
+
+Remote project:
+/users/jinwei/projects/Project-FAASPE
+
+Remote result directories:
+/users/jinwei/projects/Project-FAASPE/faaspe/results/revision-performance/latency-sensitivity-size-20260625
+/users/jinwei/projects/Project-FAASPE/faaspe/results/revision-performance/latency-sensitivity-depth-20260625
+/users/jinwei/projects/Project-FAASPE/faaspe/results/revision-performance/latency-sensitivity-depth4-20260625
+
+CloudLab setup command:
+cd /users/jinwei/projects/Project-FAASPE && git fetch origin master && git reset --hard origin/master && cd faaspe && python3 ./platform/cli.py delete placement-matrix || true && python3 ./platform/cli.py create placement-matrix
+
+Size sweep command:
+cd /users/jinwei/projects/Project-FAASPE/faaspe && python3 scripts/run_placement_matrix_direct.py --output-dir revision-performance/latency-sensitivity-size-20260625 --samples 300 --depths 1 --object-sizes 1024,4096,16384,65536,262144,1048576 --key-count 1 --inject-calibrated-model --enable-invocation-log --variants faaspe-cache075,faaspe-cache100,faaspe-cache125
+
+Depth sweep command:
+cd /users/jinwei/projects/Project-FAASPE/faaspe && python3 scripts/run_placement_matrix_direct.py --output-dir revision-performance/latency-sensitivity-depth-20260625 --samples 300 --depths 1,2,8 --object-sizes 1024 --key-count 1 --inject-calibrated-model --enable-invocation-log --variants faaspe-cache075,faaspe-cache100,faaspe-cache125
+
+Depth=4 supplement command:
+cd /users/jinwei/projects/Project-FAASPE/faaspe && python3 scripts/run_placement_matrix_direct.py --output-dir revision-performance/latency-sensitivity-depth4-20260625 --samples 300 --depths 4 --object-sizes 1024 --key-count 1 --inject-calibrated-model --enable-invocation-log --variants faaspe-cache075,faaspe-cache100,faaspe-cache125
+
+Local files copied/summarized:
+latency_sensitivity_summary.csv
+latency-sensitivity-size-20260625/placement_matrix_latency_summary.csv
+latency-sensitivity-depth-20260625/placement_matrix_latency_summary.csv
+latency-sensitivity-depth4-20260625/placement_matrix_latency_summary.csv
+
+Notes:
+- Only faaspe sensitivity variants were run.
+- No local benchmark/build/experiment execution was performed.
+- Because local/remote variants were intentionally not run, oracle metrics in run_placement_matrix_direct output are blank for this experiment.

@@ -1,0 +1,19 @@
+CloudLab result root:
+/users/jinwei/projects/Project-FAASPE/faaspe/results/revision-performance
+
+Clean sequential repeats included in this summary:
+dynamic-storage-load-faaspe-vs-oracle-seq-repeat1-20260621
+dynamic-storage-load-faaspe-vs-oracle-seq-repeat2-20260621
+dynamic-storage-load-faaspe-vs-oracle-seq-repeat3-20260621
+dynamic-storage-load-faaspe-vs-oracle-seq-repeat4-20260621
+dynamic-storage-load-faaspe-vs-oracle-seq-repeat5-20260621
+
+Command shape used for each repeat:
+cd /users/jinwei/projects/Project-FAASPE/faaspe && python3 scripts/run_dynamic_storage_load_direct.py --output-dir revision-performance/dynamic-storage-load-faaspe-vs-oracle-seq-repeat<N>-20260621 --samples 300 --object-size 1024 --key-count 1 --inject-calibrated-model --variants faaspe,storage-load-oracle
+
+Important note:
+Two earlier non-sequential attempts named repeat2/repeat3 were started in parallel and should not be used. The five seq-repeat directories above are the clean runs summarized here.
+
+Local files copied/summarized:
+dynamic_storage_load_oracle_metrics_5x.csv
+dynamic_storage_load_summary_5x.csv

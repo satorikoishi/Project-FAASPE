@@ -1,0 +1,3 @@
+variant,repeats,median_of_median_ms,mean_total_time_s,mean_native_count,mean_func_count,mean_heartbeat_samples,mean_placement_correct_rate,mean_normalized_total_latency,mean_normalized_regret
+faaspe,5,0.4793405532836914,0.416513729095459,253.2,46.8,60.0,0.9333333333333333,2.497872594215221,1.2211492027180166
+storage-load-oracle,5,0.21576881408691406,0.167641019821167,252.0,48.0,0.0,1.0,1.0,1.0

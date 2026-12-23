@@ -1,0 +1,20 @@
+CloudLab result root:
+/users/jinwei/projects/Project-FAASPE/faaspe/results/revision-performance
+
+Clean repeats included in placement_matrix_size_sweep_summary_5x.csv:
+placement-matrix-size-sweep-depth1-3variants-repeat1-20260621
+placement-matrix-size-sweep-depth1-3variants-repeat2-20260621
+placement-matrix-size-sweep-depth1-3variants-repeat3-20260621
+placement-matrix-size-sweep-depth1-3variants-repeat4-20260621
+placement-matrix-size-sweep-depth1-3variants-repeat5-20260621
+
+Command shape used for each repeat:
+cd /users/jinwei/projects/Project-FAASPE/faaspe && python3 scripts/run_placement_matrix_direct.py --output-dir revision-performance/placement-matrix-size-sweep-depth1-3variants-repeat<N>-20260621 --samples 300 --depths 1 --object-sizes 1024,4096,16384,65536,262144,1048576 --key-count 1 --inject-calibrated-model --enable-invocation-log --variants local,remote,faaspe
+
+Each remote repeat directory contains:
+- placement_matrix_latency_summary.csv
+- placement_matrix_oracle_metrics.csv
+- per-case matrix_depth*_size*_<variant>.csv
+- per-case invocations_depth*_size*_<variant>.jsonl
+- placement_variants.json
+- placement_latency_model.json

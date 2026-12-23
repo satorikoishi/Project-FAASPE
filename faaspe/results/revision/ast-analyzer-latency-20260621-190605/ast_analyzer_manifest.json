@@ -1,0 +1,14 @@
+{
+  "iterations": 1000,
+  "output_dir": "/users/jinwei/projects/Project-FAASPE/faaspe/results/revision/ast-analyzer-latency-20260621-190605",
+  "storage_methods": [
+    "get",
+    "put"
+  ],
+  "targets": [
+    "functions/list-traversal/handler.py:ListTraversal.perform",
+    "functions/placement-matrix/handler.py:PlacementMatrix.perform",
+    "functions/data-size/handler.py:DataSize.perform"
+  ],
+  "warmup": 20
+}

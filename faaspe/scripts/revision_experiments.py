@@ -49,6 +49,14 @@ def parse_csv_list(value, cast=str):
     return [cast(item.strip()) for item in value.split(",") if item.strip()]
 
 
+def parse_variants(value):
+    variants = parse_csv_list(value)
+    unknown = sorted(set(variants) - set(ABLATIONS))
+    if unknown:
+        raise ValueError(f"unknown variants: {', '.join(unknown)}")
+    return variants
+
+
 def side_for_variant(variant):
     if variant == "CacheOnly":
         return "compute"
@@ -191,6 +199,7 @@ def write_experiment_manifest(args, workloads, threshold_multipliers):
     out.mkdir(parents=True, exist_ok=True)
     manifest = {
         "workloads": workloads,
+        "variants": parse_variants(args.variants),
         "repetitions": args.repetitions,
         "concurrency": args.concurrency,
         "num_operations": args.num_operations,
@@ -220,6 +229,11 @@ def main():
     parser.add_argument("--push-addr", default=os.getenv("PUSH_ADDR", "tcp://10.10.1.1:50053"))
     parser.add_argument("--pull-addr", default=os.getenv("PULL_ADDR", "tcp://10.10.1.1:50054"))
     parser.add_argument("--threshold-multipliers", default="0.5,0.75,1.0,1.25,1.5,2.0")
+    parser.add_argument(
+        "--variants",
+        default="CacheOnly,StorageOnly,StaticOnly,NoFallback,FullFaaSPE",
+        help="Comma-separated ablation variants to run. CacheOnly and StorageOnly are needed for oracle accuracy.",
+    )
     parser.add_argument("--skip-ablation", action="store_true")
     parser.add_argument("--skip-threshold-sensitivity", action="store_true")
     parser.add_argument("--skip-existing", action="store_true")
@@ -232,6 +246,7 @@ def main():
         return
 
     workloads = parse_csv_list(args.workloads)
+    variants = parse_variants(args.variants)
     threshold_multipliers = parse_csv_list(args.threshold_multipliers, float)
     write_experiment_manifest(args, workloads, threshold_multipliers)
 
@@ -239,7 +254,8 @@ def main():
         for rep in range(args.repetitions):
             for workload in workloads:
                 for case in WORKLOADS[workload]:
-                    for variant, variant_conf in ABLATIONS.items():
+                    for variant in variants:
+                        variant_conf = ABLATIONS[variant]
                         run_case(workload, case, variant, variant_conf, rep, args)
     elif not args.skip_threshold_sensitivity:
         # Threshold sensitivity still needs an oracle. Run only the fixed-side

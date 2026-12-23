@@ -1,6 +1,8 @@
 #include "cache.h"
 #include "util/config.hpp"
 
+#include <chrono>
+
 namespace {
 constexpr const char* HEARTBEAT_PREFIX = "HEARTBEAT:";
 
@@ -159,12 +161,26 @@ void CacheServer::ProcessUserRequest(const Request& req) {
 }
 
 bool CacheServer::MaybeDispatchObjectSizeTrigger(const Request& req, const ValueWithVersion_t& value_version) {
+    auto trigger_started = std::chrono::steady_clock::now();
     int64_t object_size = static_cast<int64_t>(get_value(value_version).size());
+    auto log_trigger_overhead = [&](const char* decision, int64_t threshold, const std::string& func_name) {
+        auto elapsed_us = std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now() - trigger_started).count();
+        spdlog::debug(
+            "Object-size trigger overhead decision={} key={} object_size={} threshold={} func={} elapsed_us={}",
+            decision,
+            req.key(),
+            object_size,
+            threshold,
+            func_name,
+            elapsed_us);
+    };
     if (!ConfUtil::object_size_trigger_enabled()) {
         spdlog::debug(
             "Object-size trigger disabled key={} object_size={}",
             req.key(),
             object_size);
+        log_trigger_overhead("disabled", -1, "");
         return false;
     }
 
@@ -177,6 +193,7 @@ bool CacheServer::MaybeDispatchObjectSizeTrigger(const Request& req, const Value
             object_size,
             threshold,
             func_name);
+        log_trigger_overhead("skipped", threshold, func_name);
         return false;
     }
 
@@ -189,6 +206,7 @@ bool CacheServer::MaybeDispatchObjectSizeTrigger(const Request& req, const Value
             object_size,
             threshold,
             func_name);
+        log_trigger_overhead("send_failed", threshold, func_name);
         return false;
     }
 
@@ -198,6 +216,7 @@ bool CacheServer::MaybeDispatchObjectSizeTrigger(const Request& req, const Value
         object_size,
         threshold,
         func_name);
+    log_trigger_overhead("triggered", threshold, func_name);
     return true;
 }
 

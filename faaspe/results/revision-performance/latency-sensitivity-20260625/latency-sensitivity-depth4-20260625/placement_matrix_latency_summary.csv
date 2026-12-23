@@ -1,0 +1,4 @@
+depth,object_size,variant,strategy,median_ms,p90_ms,p99_ms,mean_ms,total_time_s,num_op,native_count,func_count,pushback_count,profiler_fallback_count,profiler_override,source_csv,source_invocation_log
+4,1024,faaspe-cache075,faaspe,0.8444786071777344,1.0373592376708984,1.2398242950439449,0.8087189992268881,0.29442691802978516,300,225,75,0,1,func,matrix_depth4_size1024_faaspe-cache075.csv,invocations_depth4_size1024_faaspe-cache075.jsonl
+4,1024,faaspe-cache100,faaspe,0.7793903350830078,1.0137319564819338,1.1911845207214355,0.7813827196756998,0.2842566967010498,300,300,0,0,0,,matrix_depth4_size1024_faaspe-cache100.csv,invocations_depth4_size1024_faaspe-cache100.jsonl
+4,1024,faaspe-cache125,faaspe,0.9114742279052734,1.0149955749511719,1.0550117492675781,0.9122753143310547,0.3314077854156494,300,0,300,0,0,,matrix_depth4_size1024_faaspe-cache125.csv,invocations_depth4_size1024_faaspe-cache125.jsonl

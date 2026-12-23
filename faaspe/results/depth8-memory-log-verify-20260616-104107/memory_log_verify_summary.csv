@@ -1,0 +1,3 @@
+label,strategy,median_us,mean_perform_us,avg_total_us,outside_perform_us,arbiter_us,profiler_update_us,native_count,func_count,tput
+remote_log_memory,remote,917.5539016723633,915.834903717041,974.8411178588867,59.0062141418457,0.0,0.0,0,100,1025.81
+faaspe_log_memory,faaspe,1034.0213775634766,1005.4492950439453,1154.797077178955,149.34778213500977,41.79213545285165,18.89903098344803,0,100,865.95

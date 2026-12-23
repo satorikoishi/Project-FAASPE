@@ -1,0 +1,4 @@
+target,count,min_us,median_us,p95_us,mean_us,max_us
+functions/data-size/handler.py:DataSize.perform,1000,1867.641,1889.044,1961.520,1915.333,3694.356
+functions/list-traversal/handler.py:ListTraversal.perform,1000,1440.413,1459.616,1888.097,1490.928,3187.301
+functions/placement-matrix/handler.py:PlacementMatrix.perform,1000,1734.994,1752.504,1808.623,1766.417,3686.171
