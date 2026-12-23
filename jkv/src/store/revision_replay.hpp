@@ -2,6 +2,9 @@
 // Only for the two-node L0 replay build. Request and reply share the inline thread.
 #include "abskvs.h"
 #include <chrono>
+#ifdef FAASPE_T23
+#include <thread>
+#endif
 
 namespace replay {
 struct Stats {
@@ -49,7 +52,19 @@ inline bool run(AbstractKVStore& store, const std::string& params, const std::st
                 if (!found) return false;
             }
         }
+#ifdef FAASPE_T23
+    } else if (item.rfind("list-", 0) == 0 && n <= 64) {
+        for (uint64_t i = 0; i < n; ++i) {
+            auto link = read(key);
+            if (!found || link.first.rfind("list-", 0) != 0) return false;
+            key = prefix + link.first;
+        }
+#endif
     } else if (item.rfind("value-", 0) == 0 && n <= 64) {
+#ifdef FAASPE_T23
+        // Controlled service delay. The real reads still execute.
+        if (item == "value-load2000") std::this_thread::sleep_for(std::chrono::milliseconds(2));
+#endif
         for (uint64_t i = 0; i < n; ++i) {
             read(key);
             if (!found) return false;

@@ -109,10 +109,12 @@ class Profiler:
         history_limit=200,
         fallback_enabled=True,
         explore_on_unknown=False,
+        violation_trigger_enabled=True,
     ):
         self.enabled = enabled
         self.fallback_enabled = fallback_enabled
         self.explore_on_unknown = explore_on_unknown
+        self.violation_trigger_enabled = violation_trigger_enabled
         self.violation_factor = violation_factor
         self.violation_slack_us = violation_slack_us
         self.violation_window = violation_window
@@ -240,7 +242,8 @@ class Profiler:
         while len(profile.recent_violations) > self.violation_window:
             profile.recent_violations.popleft()
 
-        if self.fallback_enabled and sum(profile.recent_violations) >= self.violation_limit:
+        if (self.fallback_enabled and self.violation_trigger_enabled
+                and sum(profile.recent_violations) >= self.violation_limit):
             self._start_explore(profile)
 
     def snapshot(self, function_name):

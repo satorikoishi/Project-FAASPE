@@ -53,7 +53,7 @@
 |队列、隔离|ZMQServer::Start 串行接收，默认 config/config.example none 即 L0 同步内联，InlineRunner 不执行超时。其他模式每 FUNC 一个 detached thread。src/store/function_runner.cpp 的 L1 按 client_id 和函数名复用管道进程，ExternalFuncWorker::invoke 互斥，L2 每次新进程。JKV_L1_WORKER_CMD 默认 ./build/jkv_func_worker，scripts/run_func_worker_container.sh 为可选容器。未找到默认暖容器、独立有界 FUNC 队列或精确排队时间。|
 |心跳|lib/storage_heartbeat.py 的 StorageHeartbeatMonitor 通过 JKVClient.heartbeat、缓存 PING 转发及 ZMQServer::ProcessPing 采样 RTT，减历史最小值后截零。默认关，间隔 500 ms，客户端锁会串行化。scripts/run_dynamic_storage_load_direct.py 每 5 请求手动采样，0/2000 µs 为注入。functions/dynamic-storage-load/handler.py 负载非零时用 EMULATE 替代 GET，未模拟真实排队。|
 |一致性、故障|OCC 为 Optimistic Concurrency Control。src/cache/occ_cache.cpp 管读写集，src/store/occkvs.cpp 的 validate 在同一互斥区验证并提交。BEGIN_TX 无应答，协议没有独立 COMMIT。未找到跨分片事务、主备同步、选主、恢复或故障注入证据。默认单地址内存 LWW，不能据此验证 P/design.tex 的 primary-backup。|
-|外部基线|仓库、同级 faaspe-original 与 A 未找到 Cloudburst 部署器或 Pocket 模型代码。A 仅五个 CSV，包括 cache_cold/0731-pocketfix，并非 Fig. 6a 数据。P/evaluation.tex 仅称 AWS 部署不兼容，模拟访问延迟。缺引用版本、校准数据、单位、注入点、与真实 I/O 是否叠加、并发与排队模型。请作者提供原启动命令、AWS 服务依赖和无法在 CloudLab 部署的具体原因。|
+|外部基线|仓库、同级 faaspe-original 与 A 未找到 Cloudburst 部署器或 Pocket 模型代码。A 仅五个 CSV，包括 cache_cold/0731-pocketfix，缺 Fig. 6a 数据。P/evaluation.tex 仅称 AWS 部署不兼容，模拟访问延迟。作者已确认引用 Pocket-DRAM，原文数据见下文。仍需原启动命令、AWS 服务依赖和无法在 CloudLab 部署的具体原因。|
 |Kayak / ASFP|bench_util.strategy_placement 分别为各半随机 native/func 和 20% pushback、80% func。lib/kayak.py 有 KayakLoop 但该入口没有调用。pushback 常为先 FUNC NONE 再本地操作。不能标为原系统完整调度。|
 |原脚本|faaspe/scripts/param_parser.py 的 read_nodes 和 runner.py 的 remote_run 仅使用前两台，网络地址另取 remote_servers。batch/run_app.py、run_list_traversal.py、run_data_size.py 是原批次，单次 1000，未见 100 次预热。revision_experiments.py 的 run_worker 分别启动预热和正式进程，策略历史不继承。cloudlab_revision_full.py 默认 5×(200+3000)。direct 系列通常 300 次，校准预热不能当策略预热。|
 
@@ -170,4 +170,10 @@ python3 -m venv --system-site-packages ~/t01-env
 ~/t01-env/bin/python revision/verify.py output
 ```
 
-**仍需补齐** 外部基线全量 real-app CSV 和 Pocket 模型，旧运行的策略环境、热身边界、逐请求日志与同批 Oracle，原稿拓扑、容器及复制/故障实证。上述历史引用、两机实测、状态机测试三类证据应分别使用。未执行 T2–T5 的完整矩阵。
+**仍需补齐** 外部基线全量 real-app CSV 和 Pocket 模型，旧运行的策略环境、热身边界、逐请求日志与同批 Oracle，原稿拓扑、容器及复制/故障实证。上述历史引用、两机实测、状态机测试三类证据应分别使用。
+
+## T2 / T3 补充核对
+
+仓库内 `docs/paper.pdf` 与上述 P/paper.pdf 的 SHA-256 相同。按 `docs/TCC-DecisionLetter.txt` 中 R1.3、R1.4、R2 存算分离对照及 R3 K-hop 问题，增加了相同 J-KV 上的策略对照、误差分析及低频函数回放。参见 [T2/T3 的命令、结果及解释范围](T2-T3.md)。T4/T5 不在本批范围内。
+
+作者确认 Pocket 数据取自 `docs/Klimovic 等 - Pocket Elastic Ephemeral Storage for Serverless A.pdf`（SHA-256 `a1a968187ec26bef99f0490b9d5cce1d9982fe746e4ebb9affee603376d5793e`）。Klimovic 等，OSDI 2018，印刷页 436 Fig. 5 在 AWS Lambda 无负载 1 KB 对象条件下，Pocket-DRAM 的 PUT 标注 437 μs、GET 标注 317 μs。Fig. 6 的 1 MB 数据是 100 个 Lambda 的聚合吞吐量。单次 1 MB 复制的 GET、PUT 延迟无法由该吞吐量直接推出。仍未找到原模拟器对各大小和操作的取值、单位转换、注入位置、是否叠加实际 I/O、并发和排队处理。因此保留引用出处，不能把 Fig. 5 的单次访问读数当成 FaaSPE Fig. 6a 的函数延迟，也未用其补齐旧基线。

@@ -71,14 +71,16 @@ def policy(cfg, variant):
 
 
 @contextmanager
-def session(run, cfg, variant):
-    env = dict(os.environ, JKV_OBJECT_SIZE_TRIGGER_ENABLED=str(int(variant not in FORCED)),
+def session(run, cfg, variant, *, client_type=ReplayClient, trigger=None):
+    if trigger is None:
+        trigger = variant not in FORCED
+    env = dict(os.environ, JKV_OBJECT_SIZE_TRIGGER_ENABLED=str(int(trigger)),
                JKV_OBJECT_SIZE_TRIGGER_THRESHOLD_BYTES=str(cfg["trigger_bytes"]),
                JKV_OBJECT_SIZE_TRIGGER_FUNC_NAME="T1")
     with (OUT / (run + ".cache")).open("x") as log:
         cache = subprocess.Popen(["./build/cache_server"], cwd=ROOT / "jkv", env=env,
                                  stdout=log, stderr=log)
-        client = ReplayClient(cfg["timeout_ms"])
+        client = client_type(cfg["timeout_ms"])
         try:
             if not client.heartbeat(0)[0] or cache.poll() is not None:
                 raise RuntimeError("isolated cache unavailable")

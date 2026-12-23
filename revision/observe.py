@@ -101,6 +101,9 @@ class ReplayClient(JKVClient):
         s["response_bytes"] += response.ByteSize()
         if not response.ok:
             raise RuntimeError("JKV operation failed")
+        if (response.resptype == Response.FUNC and req.reqtype == Request.FUNC
+                and req.key == response.key == "NONE"):
+            return response
         if response.resptype == Response.FUNC:
             if response.key != "T1" or (req.reqtype == Request.GET and not authorized):
                 raise RuntimeError("unexpected redirection")
@@ -121,7 +124,10 @@ def execute(client, key, arg, placement):
     prefix, item = key.split("/")
     if item == "source":
         return client.put(prefix + "/target", value, arg)
-    if item.startswith("graph-"):
+    if item.startswith("list-"):
+        for _ in range(1, arg):
+            value, _, ok = client.get(prefix + "/" + value)
+    elif item.startswith("graph-"):
         if arg == 2:
             for neighbor in value.split():
                 client.get(prefix + "/graph-" + neighbor)
@@ -131,11 +137,12 @@ def execute(client, key, arg, placement):
     return ok
 
 
-def invoke(client, name, key, arg, inputs, profiler, arbiter, monitor, strategy, log, fields):
+def invoke(client, name, key, arg, inputs, profiler, arbiter, monitor, strategy, log, fields,
+           *, allow_trigger=True, use_load=True):
     start = clock()
     forced = strategy in FORCED
-    meta = client.begin(arg, not forced)
-    load = monitor.latest_load_us()
+    meta = client.begin(arg, allow_trigger and not forced)
+    load = monitor.latest_load_us() if use_load else 0.0
     params = dict(inputs, storage_load_us=load)
     decision = clock()
     if forced:
@@ -146,6 +153,8 @@ def invoke(client, name, key, arg, inputs, profiler, arbiter, monitor, strategy,
     error = None
     timeout = False
     try:
+        if plan.reason == "pushback":
+            client.func("NONE", "")
         result = execute(client, key, arg, plan.placement)
         if not result:
             raise RuntimeError("false workload result")

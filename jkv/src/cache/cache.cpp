@@ -101,6 +101,12 @@ void CacheServer::ProcessUserRequest(const Request& req) {
             // Forward the PUT request to the KV store
             ValueWithVersion_t value_version = {req.payload().value(), req.payload().version()};
             kv_client_.put_async(req.key(), value_version, req.client_id());
+#ifdef FAASPE_T23
+            if (req.client_id() == "t23-direct") {
+                cache_.erase(req.key());
+                break;
+            }
+#endif
             // Cache the key
             cache_[req.key()] = value_version; // TODO: consider using std::move?
             spdlog::debug("Cached PUT request for key: {}", req.key());
@@ -110,6 +116,12 @@ void CacheServer::ProcessUserRequest(const Request& req) {
             // Handle the GET request: first check the cache
             spdlog::debug("Received GET request for key: {}", req.key());
 
+#ifdef FAASPE_T23
+            if (req.client_id() == "t23-direct") {
+                kv_client_.get_async(req.key(), req.client_id());
+                break;
+            }
+#endif
             auto it = cache_.find(req.key());
             if (it != cache_.end()) {
                 // Cache hit: respond directly with the value from cache
@@ -229,6 +241,18 @@ bool CacheServer::MaybeDispatchObjectSizeTrigger(const Request& req, const Value
 
 // TODO: add client_id and reqtype for response
 void CacheServer::ProcessKVResponse(const Response& resp) {
+#ifdef FAASPE_T23
+    // Keep the same transport. Bypass both the read cache and the refill path.
+    if (resp.client_id() == "t23-direct") {
+        Response response(resp);
+        if (resp.resptype() == Response::GET) {
+            response.mutable_access_meta()->set_cache_hit_known(true);
+            response.mutable_access_meta()->set_cache_hit(false);
+        }
+        zmqutil::send_msg(response, send_socket_);
+        return;
+    }
+#endif
     switch (resp.resptype()) {
         case Response::NONE: {
             if (is_heartbeat_key(resp.key())) {

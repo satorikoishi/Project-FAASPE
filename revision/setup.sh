@@ -15,6 +15,8 @@ fi
 cd jkv
 sed -i 's/Protobuf CONFIG REQUIRED/Protobuf REQUIRED/;s#^set(_PROTOBUF_LIBPROTOBUF .*#set(_PROTOBUF_LIBPROTOBUF protobuf)#;s#^set(_PROTOBUF_PROTOC .*#set(_PROTOBUF_PROTOC /usr/bin/protoc)#' CMakeLists.txt
 sed 's/10.0.16.45/10.10.1.2/g;s/50050/54100/' config/config.example > config/config.ini
-cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS=-DFAASPE_T1 > build.log
+flags=-DFAASPE_T1
+if [ "${2:-}" = t23 ]; then flags="$flags -DFAASPE_T23"; fi
+cmake -B build -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_FLAGS=$flags" > build.log
 cmake --build build --target "$1" -j4 >> build.log
 tail -1 build.log

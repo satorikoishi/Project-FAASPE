@@ -1,8 +1,18 @@
 """Runs only in the private J-KV directory on the second CloudLab node."""
 import os
+import signal
 import subprocess
 import sys
 import time
+
+
+def disconnected(signum, frame):
+    raise SystemExit(128 + signum)
+
+
+# Ensure an SSH hangup goes through the same child cleanup as normal EOF.
+signal.signal(signal.SIGHUP, disconnected)
+signal.signal(signal.SIGTERM, disconnected)
 
 with open("../server.log", "x") as log:
     server = subprocess.Popen(["./build/jkv_server"], stdout=log, stderr=log,
@@ -15,4 +25,8 @@ with open("../server.log", "x") as log:
         sys.stdin.read()
     finally:
         server.terminate()
-        server.wait(timeout=10)
+        try:
+            server.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            server.kill()
+            server.wait()
