@@ -198,6 +198,13 @@ bool CacheServer::MaybeDispatchObjectSizeTrigger(const Request& req, const Value
     }
 
     std::string params = build_trigger_params(req, object_size, threshold);
+#ifdef FAASPE_T1
+    // The isolated replay client authorizes only its first, side-effect-free GET.
+    if (func_name == "T1") {
+        if (!req.has_payload() || req.payload().value() != "safe") return false;
+        params = req.key() + " " + std::to_string(req.payload().version());
+    }
+#endif
     bool sent = kv_client_.func_async(func_name, params, req.client_id());
     if (!sent) {
         spdlog::warn(

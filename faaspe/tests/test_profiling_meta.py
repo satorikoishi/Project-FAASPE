@@ -211,7 +211,9 @@ def test_profiler_recheck_allowed_when_static_profile_missing():
     plan = profiler.choose("unknown-function", {}, arbiter)
 
     assert plan.placement == "native"
-    assert plan.reason == "recheck"
+    # A periodic recheck starts a full exploration, not a one-off sample.
+    assert plan.reason == "explore"
+    assert plan.fallback_active and profile.exploring
     assert profile.recheck_count == 1
 
 

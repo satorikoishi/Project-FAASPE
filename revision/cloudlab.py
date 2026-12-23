@@ -1,0 +1,128 @@
+"""Local static check or SSH orchestration only. No local build or workload."""
+import argparse
+import ast
+import concurrent.futures
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tarfile
+import uuid
+import zlib
+
+ROOT = Path(__file__).resolve().parents[1]
+os.chdir(ROOT)
+sys.path.insert(0, str(ROOT / "faaspe/scripts"))
+
+
+def check():
+    for path in [*Path("revision").glob("*.py"), Path("faaspe/lib/profiler.py")]:
+        ast.parse(path.read_text("utf8"), str(path))
+    json.loads(Path("revision/paper.json").read_text())
+    print("Static syntax and configuration OK")
+    paper = ROOT.parent / "Paper-prototype/FaaSPE"
+    for name in ("figures/ev_real_app.pdf", "paper.pdf"):
+        path = paper / name
+        if not path.exists():
+            continue
+        pdf = path.read_bytes()
+        for start in re.finditer(rb"\bstream\r?\n", pdf):
+            try:
+                content = zlib.decompress(pdf[start.end():])
+            except zlib.error:
+                continue
+            labels = re.findall(rb"1 0 -0 1 ([\d.]+) ([\d.]+) cm\s+BT /F1 12 Tf\s+0 0 Td\s+\[ \((\d+)\) \] TJ", content)
+            if b"File-replicator" in content or len([x for x in labels if x[1] == b"237.973"]) == 4:
+                print(name, hashlib.sha256(pdf).hexdigest(), [x for x in labels if x[1] == b"237.973"])
+
+
+def sources():
+    for pattern in ("jkv/src/**/*", "jkv/CMakeLists.txt", "jkv/config/config.example",
+                    "jkv/proto/jkv.proto", "faaspe/lib/*.py", "faaspe/lib/*.json",
+                    "faaspe/tests/test_profiling_meta.py", "faaspe/functions/placement-trace/*.*",
+                    "faaspe/functions/k-hop/*.csv", "faaspe/functions/k-hop/facebook_combined.txt",
+                    "revision/*.py", "revision/paper.json", "revision/*.sh",
+                    "faaspe/results/*-remote/*.csv", "faaspe/results/revision/*/*oracle_metrics.csv"):
+        for path in sorted(Path(".").glob(pattern)):
+            if path.is_file() and path.suffix in (".cpp", ".h", ".hpp", ".txt", ".json", ".csv", ".example", ".py", ".sh", ".proto"):
+                yield path
+
+
+def bundle():
+    paths = list(sources())
+    data = io.BytesIO()
+    with tarfile.open(fileobj=data, mode="w:gz") as tar:
+        for path in paths:
+            tar.add(path, arcname=path.as_posix())
+        git = lambda *args: subprocess.check_output(["git", *args])
+        metadata = {"commit": git("rev-parse", "HEAD").decode().strip(),
+                    "status": git("status", "--short").decode(),
+                    "sha256": {p.as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}}
+        for name, raw in [("source.json", json.dumps(metadata, indent=2).encode()),
+                          ("tracked.diff", git("diff", "HEAD", "--", "jkv/src", "faaspe/tests/test_profiling_meta.py"))]:
+            info = tarfile.TarInfo(name)
+            info.size = len(raw)
+            tar.addfile(info, io.BytesIO(raw))
+    return data.getvalue()
+
+
+def ssh(node, cmd):
+    return ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", node, cmd]
+
+
+def launch(args):
+    from param_parser import read_nodes
+    client, store = [node.conn_addr() for node in read_nodes()]
+    if client == store:
+        raise ValueError("two distinct CloudLab nodes required")
+    tag = "t01-" + uuid.uuid4().hex[:12]
+    remote = "projects/" + tag
+    out = Path("revision/runs") / tag
+    out.mkdir(parents=True)
+    print(tag, client, store, flush=True)
+    archive = bundle()
+
+    def deploy(item):
+        host, role = item
+        cmd = (f"set -e; umask 077; mkdir -p projects; mkdir {remote}; cd {remote}; "
+               f"tar xzf -; sed -i 's/\\r$//' revision/setup.sh; bash revision/setup.sh {role}")
+        subprocess.run(ssh(host, cmd), input=archive, check=True)
+
+    with concurrent.futures.ThreadPoolExecutor(2) as pool:
+        list(pool.map(deploy, [(client, "cache_server"), (store, "jkv_server")]))
+    # Keep the isolated server tied to this SSH connection, never pkill other runs.
+    server = (f"cd {remote}/jkv && "
+              'python3 -u ../revision/server.py')
+    with subprocess.Popen(ssh(store, server), stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+        try:
+            if proc.stdout.readline().strip() != b"ready":
+                raise RuntimeError("storage failed to start")
+            cmd = (f"cd {remote} && set -o pipefail && ~/t01-env/bin/python -m pytest -q "
+                   "faaspe/tests/test_profiling_meta.py revision/test_t01.py | tee output/tests.txt && "
+                   "~/t01-env/bin/python revision/historical.py output/history && "
+                   f"~/t01-env/bin/python -u revision/run.py {args.run} {tag} && "
+                   "~/t01-env/bin/python revision/verify.py output | tee output/verified.txt")
+            subprocess.run(ssh(client, cmd), check=True)
+        finally:
+            proc.stdin.close()
+            proc.wait(timeout=30)
+            with (out / "output.tar.gz").open("xb") as f:
+                subprocess.run(ssh(client, f"cd {remote} && tar czf - output"), stdout=f, check=True)
+            with tarfile.open(out / "output.tar.gz") as tar:
+                tar.extractall(out, filter="data")
+            with (out / "storage.txt").open("xb") as f:
+                subprocess.run(ssh(store, f"cat {remote}/storage.txt"), stdout=f, check=True)
+    print(out)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--run", choices=["smoke", "full", "audit"])
+    args = parser.parse_args()
+    check()
+    if args.run:
+        launch(args)

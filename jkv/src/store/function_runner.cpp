@@ -1,4 +1,7 @@
 #include "function_runner.h"
+#ifdef FAASPE_T1
+#include "revision_replay.hpp"
+#endif
 
 #include <cerrno>
 #include <csignal>
@@ -100,6 +103,9 @@ bool FunctionRunner::execute_builtin(AbstractKVStore& store,
                                      const std::string& params,
                                      const std::string& client_id) {
     spdlog::debug("Received func: {} with param: {} client {}", func_name, params, client_id);
+#ifdef FAASPE_T1
+    if (func_name == "T1") return replay::run(store, params, client_id);
+#endif
     if (func_name == "NONE") {
         return true;
     } else if (func_name == "GET") {

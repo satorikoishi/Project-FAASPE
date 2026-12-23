@@ -1,0 +1,20 @@
+set -eu
+case "$1" in
+  cache_server) ip=10.10.1.1 ;;
+  jkv_server) ip=10.10.1.2 ;;
+  *) exit 2 ;;
+esac
+hostname -I | tr ' ' '\n' | grep -Fx "$ip"
+mkdir output
+(hostname -f; hostname -I; uname -a; lscpu; free -b; protoc --version; g++ --version; date -u) > storage.txt
+if [ "$1" = cache_server ]; then
+  cp storage.txt output/client.txt
+  cp tracked.diff source.json revision/paper.json output/
+  ~/t01-env/bin/pip freeze >> output/client.txt
+fi
+cd jkv
+sed -i 's/Protobuf CONFIG REQUIRED/Protobuf REQUIRED/;s#^set(_PROTOBUF_LIBPROTOBUF .*#set(_PROTOBUF_LIBPROTOBUF protobuf)#;s#^set(_PROTOBUF_PROTOC .*#set(_PROTOBUF_PROTOC /usr/bin/protoc)#' CMakeLists.txt
+sed 's/10.0.16.45/10.10.1.2/g;s/50050/54100/' config/config.example > config/config.ini
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS=-DFAASPE_T1 > build.log
+cmake --build build --target "$1" -j4 >> build.log
+tail -1 build.log

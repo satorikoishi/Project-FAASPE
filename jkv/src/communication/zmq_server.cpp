@@ -1,4 +1,7 @@
 #include "zmq_server.h"
+#ifdef FAASPE_T1
+#include "store/revision_replay.hpp"
+#endif
 #include <zmq.hpp>
 #include <chrono>
 #include <thread>
@@ -179,6 +182,9 @@ void ZMQServer::ProcessFunc(const Request& request) {
         auto ret = store_.func(key, params, client_id);
         Response func_response;
         zmqutil::build_response(func_response, Response::FUNC, key, std::nullopt, ret, client_id);
+#ifdef FAASPE_T1
+        if (key == "T1" && ret) func_response.mutable_payload()->set_value(replay::stats.encode());
+#endif
         SendResponse(func_response);
     };
     if (async_func_) {
