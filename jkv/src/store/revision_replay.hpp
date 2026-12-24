@@ -2,6 +2,9 @@
 // Only for the two-node L0 replay build. Request and reply share the inline thread.
 #include "abskvs.h"
 #include <chrono>
+#ifdef FAASPE_T4
+#include "t4_cpu.hpp"
+#endif
 #ifdef FAASPE_T23
 #include <thread>
 #endif
@@ -9,8 +12,15 @@
 namespace replay {
 struct Stats {
     uint64_t gets = 0, puts = 0, bytes = 0, elapsed_ns = 0;
+#ifdef FAASPE_T4
+    std::string work;
+#endif
     std::string encode() const {
+#ifdef FAASPE_T4
+        return fmt::format("{} {} {} {} {}", gets, puts, bytes, elapsed_ns, work);
+#else
         return fmt::format("{} {} {} {}", gets, puts, bytes, elapsed_ns);
+#endif
     }
 };
 inline thread_local Stats stats;
@@ -22,7 +32,13 @@ inline bool run(AbstractKVStore& store, const std::string& params, const std::st
     std::istringstream input(params);
     std::string key;
     uint64_t n;
+#ifdef FAASPE_T4
+    uint32_t loops, seed;
+    if (!(input >> key >> n >> loops >> seed) || !n || n > 64 || loops > 10000000 ||
+        key.rfind("1:t04-", 0) != 0 || (client.rfind("fg-",0) && client.rfind("bg-",0))) return false;
+#else
     if (!(input >> key >> n) || !n || client != "1" || key.rfind("1:t01-", 0) != 0) return false;
+#endif
     const auto sep = key.find('/');
     if (sep == std::string::npos) return false;
     const auto prefix = key.substr(0, sep + 1);
@@ -72,6 +88,9 @@ inline bool run(AbstractKVStore& store, const std::string& params, const std::st
     } else {
         return false;
     }
+#ifdef FAASPE_T4
+    if (loops && !t4::request(loops, seed, stats.work)) return false;
+#endif
     stats.elapsed_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start).count();
     return true;
 }

@@ -1,0 +1,15 @@
+{
+  "arms": 324,
+  "events": 14968,
+  "tag": "t4-875d523a0d23",
+  "mode": "pilot",
+  "injected_us": 0,
+  "fg": 10368,
+  "errors": 0,
+  "background": 0,
+  "timeouts": 0,
+  "bg_skipped": 0,
+  "peak_reached": 0,
+  "contention_arms": 0,
+  "cpu_arms": 324
+}

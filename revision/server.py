@@ -14,7 +14,7 @@ def disconnected(signum, frame):
 signal.signal(signal.SIGHUP, disconnected)
 signal.signal(signal.SIGTERM, disconnected)
 
-with open("../server.log", "x") as log:
+with open("../server.log", "x" if "T4_RUN" not in os.environ else "a") as log:
     server = subprocess.Popen(["./build/jkv_server"], stdout=log, stderr=log,
                               env=dict(os.environ, JKV_ISOLATION_MODE="none"))
     try:

@@ -7,6 +7,18 @@
 #include <thread>
 #include "jkv.pb.h"
 #include "util/config.hpp"
+#ifdef FAASPE_T4
+#include <condition_variable>
+#include <deque>
+namespace {
+using Tick = std::chrono::steady_clock;
+thread_local Tick::time_point received, dispatched;
+thread_local size_t ahead;
+int64_t ns(Tick::time_point t) {
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(t.time_since_epoch()).count();
+}
+}
+#endif
 
 namespace {
 constexpr const char* HEARTBEAT_PREFIX = "HEARTBEAT:";
@@ -44,6 +56,39 @@ ZMQServer::ZMQServer(AbstractKVStore& store, const std::string& send_addr, const
 }
 
 void ZMQServer::Start() {
+#ifdef FAASPE_T4
+    // A single socket owner receives. A single L0 worker serializes all service,
+    // including PING and GET/PUT. Do not count transport time as application queueing.
+    if (async_func_) throw std::logic_error("T4 requires L0");
+    struct Pending { zmq::message_t msg; Tick::time_point arrival; size_t depth; };
+    std::deque<Pending> fifo;
+    std::mutex mu;
+    std::condition_variable changed;
+    std::thread worker([&] {
+        while (true) {
+            std::unique_lock<std::mutex> lock(mu);
+            changed.wait(lock, [&] { return !fifo.empty(); });
+            auto job = std::move(fifo.front());
+            fifo.pop_front();
+            dispatched = Tick::now();
+            received = job.arrival;
+            ahead = job.depth;
+            lock.unlock();
+            changed.notify_one();
+            HandleRequest(job.msg);
+        }
+    });
+    while (true) {
+        zmq::message_t msg;
+        if (!recv_socket_.recv(msg)) std::terminate();
+        const auto arrival = Tick::now();
+        std::unique_lock<std::mutex> lock(mu);
+        changed.wait(lock, [&] { return fifo.size() < 8192; });
+        fifo.push_back({std::move(msg), arrival, fifo.size()});
+        lock.unlock();
+        changed.notify_one();
+    }
+#else
     while (true) {
         zmq::message_t request;
         auto rc = recv_socket_.recv(request, zmq::recv_flags::none);
@@ -55,6 +100,7 @@ void ZMQServer::Start() {
         // Process the request based on the message content
         HandleRequest(request);
     }
+#endif
 }
 
 void ZMQServer::HandleRequest(zmq::message_t& request) {
@@ -89,6 +135,12 @@ void ZMQServer::HandleRequest(zmq::message_t& request) {
 }
 
 void ZMQServer::SendResponse(Response& response) {
+#ifdef FAASPE_T4
+    auto* trace = response.add_update_set();
+    trace->set_key("t4-timing");
+    trace->set_value(fmt::format("{} {} {} {}", ns(received), ns(dispatched)-ns(received),
+                                  ns(Tick::now())-ns(dispatched), ahead));
+#endif
     std::lock_guard<std::mutex> lock(send_mutex_);
     zmqutil::send_msg(response, send_socket_);
 }

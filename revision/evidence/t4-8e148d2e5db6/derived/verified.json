@@ -1,0 +1,15 @@
+{
+  "arms": 600,
+  "events": 5005541,
+  "tag": "t4-8e148d2e5db6",
+  "mode": "contention",
+  "injected_us": 0,
+  "fg": 4859601,
+  "errors": 0,
+  "background": 93000,
+  "timeouts": 0,
+  "bg_skipped": 0,
+  "peak_reached": 600,
+  "contention_arms": 600,
+  "cpu_arms": 0
+}

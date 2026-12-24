@@ -46,7 +46,7 @@ def sources():
                     "faaspe/tests/test_profiling_meta.py", "faaspe/functions/placement-trace/*.*",
                     "faaspe/functions/k-hop/*.csv", "faaspe/functions/k-hop/facebook_combined.txt",
                     "faaspe/functions/dynamic-storage-load/dynamic_storage_load_trace.csv",
-                    "revision/*.py", "revision/paper.json", "revision/*.sh",
+                    "revision/*.py", "revision/paper.json", "revision/t4.json", "revision/*.sh",
                     "faaspe/results/*-remote/*.csv", "faaspe/results/revision/*/*oracle_metrics.csv"):
         for path in sorted(Path(".").glob(pattern)):
             if path.is_file() and path.suffix in (".cpp", ".h", ".hpp", ".txt", ".json", ".csv", ".example", ".py", ".sh", ".proto"):

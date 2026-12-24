@@ -71,6 +71,12 @@ void CacheServer::Start() {
 }
 
 void CacheServer::ProcessUserRequest(const Request& req) {
+#ifdef FAASPE_T4
+    if (req.client_id().rfind("probe-", 0) == 0 && req.reqtype() == Request::GET) {
+        kv_client_.get_async(req.key(), req.client_id());
+        return;
+    }
+#endif
     // Handle the different request types (PING, PUT, GET)
     switch (req.reqtype()) {
         case Request::PING: {
@@ -151,7 +157,11 @@ void CacheServer::ProcessUserRequest(const Request& req) {
                 spdlog::debug("Cache miss for key: {}, forwarding to KV store", req.key());
 
                 // Send the request to the KV store
+#ifdef FAASPE_T4
+                kv_client_.get_async(req.key(), req.client_id());
+#else
                 kv_client_.get_async(req.key());
+#endif
             }
             break;
         }
@@ -213,8 +223,13 @@ bool CacheServer::MaybeDispatchObjectSizeTrigger(const Request& req, const Value
 #ifdef FAASPE_T1
     // The isolated replay client authorizes only its first, side-effect-free GET.
     if (func_name == "T1") {
+#ifdef FAASPE_T4
+        if (req.payload().value().rfind("safe ", 0) != 0) return false;
+        params = req.key() + " " + std::to_string(req.payload().version()) + " " + req.payload().value().substr(5);
+#else
         if (!req.has_payload() || req.payload().value() != "safe") return false;
         params = req.key() + " " + std::to_string(req.payload().version());
+#endif
     }
 #endif
     bool sent = kv_client_.func_async(func_name, params, req.client_id());
@@ -241,6 +256,12 @@ bool CacheServer::MaybeDispatchObjectSizeTrigger(const Request& req, const Value
 
 // TODO: add client_id and reqtype for response
 void CacheServer::ProcessKVResponse(const Response& resp) {
+#ifdef FAASPE_T4
+    if (resp.client_id().rfind("probe-", 0) == 0 || resp.resptype() == Response::PUT) {
+        zmqutil::send_msg(resp, send_socket_);
+        return;
+    }
+#endif
 #ifdef FAASPE_T23
     // Keep the same transport. Bypass both the read cache and the refill path.
     if (resp.client_id() == "t23-direct") {

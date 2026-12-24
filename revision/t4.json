@@ -1,0 +1,11 @@
+{
+  "outstanding": [1,4,16,32],
+  "cpu_percent": {"equal": [100,100], "slow-storage": [100,25], "slow-compute": [25,100]},
+  "heartbeat_ms": 50, "timeout_ms": 10000,
+  "phase_seconds": 1.0, "rates": [25,260,25],
+  "probe_hz": 15, "background_iterations": 1200000,
+  "depths": [1,4,5,8], "iterations": [40000,1200000],
+  "calibration_n": 12, "repetitions": 5, "hetero_warmup": 20, "hetero_n": 100,
+  "pilot_repetitions": 3, "pilot_n": 32, "pilot_warmup": 8,
+  "d": 8, "threshold_bytes": 131072, "seed": 841
+}
