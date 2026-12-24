@@ -125,6 +125,17 @@ async def run(bus, mode):
               "deep":[(prefix+"value-1024",8,1024)],
               "dynamic":[(prefix+k,d,len(data[k])) for k,d in pairs]}
     index = 0
+    if mode=="feedback":
+        from refined import COMBINED, ADAPT
+        from policies import NO_V
+        for rep in range(CFG["pilot_repetitions"]):
+            order = [(v,t) for v in (JOINT,FULL,NO_V,ADAPT,COMBINED) for t in (0.5,1.5)]
+            random.Random(SEED+rep).shuffle(order)
+            for v,t in order:
+                index += 1
+                await trial(bus,"deep-"+str(t),traces["deep"],v,4,CFG["rates"],t,rep,index)
+            print("feedback", rep, index, flush=True)
+        return
     for rep in range(1 if smoke else CFG["repetitions"]):
         for case, trace in traces.items():
             if smoke and case=="shallow":

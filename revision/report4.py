@@ -133,6 +133,10 @@ def load_run(a, rows):
         if peak > a["outstanding"]:
             raise ValueError("invalid concurrency")
         values = foreground(fg,duration)
+        if a["case"].startswith("deep-"):
+            values.update(expirations=sum(r.get("feedback_action")=="load_expired" for r in fg),
+                          override=sum(r["policy_phase"]=="fallback" for r in fg),
+                          exploring=sum(r["policy_phase"]=="explore" for r in fg))
         values["throughput"] = sum(left<=r["end"]<right and not r["error"] for r in all_fg)/duration
         values.update(inflight_mean=avg, inflight_peak=peak, fg_arrivals=len(fg)/duration,
                       target_bg=rate, fg_func_n=sum(r["side"]=="func" for r in fg))
@@ -208,6 +212,15 @@ def matrix(design, arms):
         reps = 1 if smoke else cfg["pilot_repetitions" if mode=="pilot" else "repetitions"]
         points = [(d,1024,w) for d,w in product(cfg["depths"],cfg["iterations"])]
         points.append((1,262144,cfg["iterations"][-1]))
+        if mode=="feedback":
+            if not delta:
+                raise ValueError("missing feedback calibration")
+            variants = ["Compute-Side","Storage-Side","FaaSPE","FaaSPE-Delta","Combined","Combined-Delta"]
+            points = [(1,1024,1200000),(5,1024,1200000),(1,262144,1200000)]
+            reps = cfg["pilot_repetitions"]
+            for t,rep,v in product((0.5,1.5),range(reps),
+                    ["Depth+Size","FaaSPE","FaaSPE-NoViolation","AdaptiveOverride","Combined"]):
+                expected.add(f"deep-{t}-{v}-4-{rep}-switch")
         if smoke:
             points = [(d,1024,w) for d,w in zip((1,8),cfg["iterations"])]
         for group in ("equal","slow-compute","slow-storage"):
@@ -303,5 +316,8 @@ if __name__ == "__main__":
     report(root,dest)
     if args.events:
         export_events(root,dest/"events.csv.gz")
-    from plot4 import render
+    if json.loads((root/"design.json").read_text())["mode"]=="feedback":
+        from plot4 import feedback as render
+    else:
+        from plot4 import render
     render(dest)

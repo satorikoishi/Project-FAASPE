@@ -126,6 +126,27 @@ def heterogeneous(rows,folder):
     save(fig,folder,"heterogeneity","1 KiB, one outstanding request. Median error vs. forced-side references. Darker cells indicate more errors.")
 
 
+def feedback(out):
+    folder = out/"figures"
+    folder.mkdir()
+    rows = read(out/"load_summary.csv")
+    fig,axs = plt.subplots(1,2,figsize=(10,4))
+    for ax,case in zip(axs,["deep-0.5","deep-1.5"]):
+        for v in ("Depth+Size","FaaSPE","FaaSPE-NoViolation","AdaptiveOverride","Combined"):
+            stage = {r["phase"]:float(r["client_p95_us"])/1000
+                     for r in rows if r["case"]==case and r["variant"]==v}
+            ax.plot(["25/s","260/s","25/s "],[stage[k] for k in ("low1","high","low2")],
+                    marker="o",label=v)
+        ax.set_yscale("log")
+        ax.set_title(case.split("-")[1]+" s / stage")
+        ax.set_ylabel("Client p95 (ms)")
+    fig.legend(*axs[0].get_legend_handles_labels(),loc="lower center",ncol=5,fontsize=9)
+    fig.tight_layout(rect=(0,.1,1,1))
+    for ext in ("png","pdf"):
+        fig.savefig(folder/("feedback."+ext),dpi=180)
+    plt.close(fig)
+
+
 def render(out):
     plt.rcParams.update({"font.size":8,"pdf.fonttype":42,"axes.spines.right":False,"axes.spines.top":False})
     folder = out/"figures"

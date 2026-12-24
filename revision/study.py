@@ -11,7 +11,8 @@ from statistics import median
 from run import (CONFIG, MODEL, ROOT, OUT, FUNCTIONS, requests, session, workload, digest,
                  InvocationLogger, StorageHeartbeatMonitor, invoke, write_csv)
 from policies import (COMPUTE, STORAGE, DIRECT, TRIGGER, FEEDBACK, VARIANTS, StudyClient,
-                      Strategy, registered)
+                      make_policy, registered, JOINT, FULL, NO_V)
+from refined import REFINED, LIMITS, COMBINED
 
 RAW = OUT / "raw"
 DEPTHS = (1, 2, 3, 4, 6, 8)
@@ -21,6 +22,11 @@ RARE = (1, 5, 20, 100)
 
 
 def design(mode):
+    if mode == "profiler":
+        return ["depth-3", "list-4", *DYNAMIC, "alternating", "boundary-mix"], 3
+    if mode == "holdout":
+        return ["depth-5", "depth-6", "mixed-new", "sizes-new", "graph-new",
+                "rare-1", "rare-5", "rare-20", "rare-100"], 5
     if mode == "smoke":
         return ["depth-1", "size-131072", "load", "khop-random", "list-4", "copy", "rare-1"], 2
     cases = ([f"depth-{d}" for d in DEPTHS] + [f"size-{b}" for b in SIZES] +
@@ -34,16 +40,43 @@ def inputs(case, mode):
     kind, _, value = case.partition("-")
     identities = 1
     warm, n = CONFIG["warmup"], CONFIG["measured"]
+    if mode in ("profiler", "holdout"):
+        warm, n = (30, 150) if mode == "profiler" else (0, 240)
     if mode == "matrix":
         warm, n = (10, 300) if case in DYNAMIC else (5, 30)
     if mode == "smoke":
         warm, n = 0, 25 if case == "load" else 3
     if kind == "rare":
-        identities = {"smoke": 2, "matrix": 4, "full": 10}[mode]
+        identities = {"smoke": 2, "matrix": 4, "full": 10, "holdout": 6}[mode]
         warm, n = 0, int(value)
         trace = [("value-1024", d, 0) for d in (1, 8, 2, 4)]
         data = {"value-1024": "a"*1024}
         name = "placement-trace"
+    elif case in ("alternating", "boundary-mix", "mixed-new", "sizes-new"):
+        name = "placement-trace"
+        rng = random.Random(91273 if mode == "holdout" else 481)
+        pairs = [(d, 1024) for d in range(3,8)]
+        if case == "alternating":
+            pairs = [(1,1024), (8,1024)]
+        elif case == "sizes-new":
+            pairs = [(d, b*1024) for b in range(16,257,16) for d in (1,2,4)]
+        elif case == "mixed-new":
+            pairs = [(d, 1024) for d in range(1,9)]
+        pairs = [pairs[i % len(pairs)] for i in range(n)]
+        if case != "alternating":
+            rng.shuffle(pairs)
+        data = {f"value-{b}": "a"*b for d,b in set(pairs)}
+        trace = [(f"value-{b}",d,0) for d,b in pairs]
+    elif case == "graph-new":
+        name, _, graph = workload("khop-random", CONFIG)
+        rng = random.Random(91273)
+        groups = [[key for key,v in graph.items() if lo <= len(v.split()) <= hi]
+                  for lo,hi in ((0,1),(2,4),(5,12))]
+        trace = [(rng.choice(groups[i%3]), 1+i%2, 0) for i in range(n)]
+        rng.shuffle(trace)
+        keys = {key for key,d,_ in trace}
+        keys.update("graph-"+x for key,d,_ in trace if d==2 for x in graph[key].split())
+        data = {key: graph[key] for key in sorted(keys)}
     elif kind in ("depth", "size"):
         name = "placement-trace"
         d, size = (int(value), 1024) if kind == "depth" else (1, int(value))
@@ -114,7 +147,7 @@ def arm(client, tag, serial, case, spec, rep, variant, frozen):
     client.direct = variant == DIRECT
     names = [f"{name}/{case}/{rep}/{i}" for i in range(schedule[-1][0]+1)]
     arb = registered(MODEL, name, names, variant)
-    policy = Strategy(variant, CONFIG, frozen)
+    policy = make_policy(variant, CONFIG, frozen)
     monitor = StorageHeartbeatMonitor("", "", enabled=True, manual=True,
                                       interval_ms=CONFIG["heartbeat_interval_ms"])
     monitor.attach_client(client)
@@ -221,10 +254,16 @@ def run(mode, tag):
         raise SystemExit("use cloudlab.py on the two CloudLab nodes")
     cases, reps = design(mode)
     RAW.mkdir()
-    manifest = dict(mode=mode, config=CONFIG, cases=cases, repetitions=reps, variants=VARIANTS,
+    variants = VARIANTS
+    if mode in ("profiler", "holdout"):
+        variants = [COMPUTE, STORAGE, JOINT, FULL, NO_V]
+        variants.extend(REFINED if mode == "profiler" else [COMBINED])
+    manifest = dict(mode=mode, config=CONFIG, cases=cases, repetitions=reps, variants=variants,
                     model=MODEL, tag=tag, load="0/2000 us injected on storage FUNC, PING every 5",
                     clock="perf_counter_ns", unit="us", cache="hot", executor="execute",
                     client="same-host Pipe RTT", consistency="single shard LWW, L0")
+    if COMBINED in variants:
+        manifest.update(limits=LIMITS, trace_seed=91273 if mode=="holdout" else 481)
     (OUT/"study.json").write_text(json.dumps(manifest, indent=2))
     records = []
     with session(tag, CONFIG, "study", client_type=StudyClient, trigger=True) as client:
@@ -234,7 +273,7 @@ def run(mode, tag):
             spec = inputs(case, mode)
             baseline = None
             for rep in range(reps):
-                order = list(VARIANTS[2:])
+                order = list(variants[2:])
                 random.Random(CONFIG["seed"]+rep+cases.index(case)*100).shuffle(order)
                 # Alternate forced-side reference order. Keep online policies blind to results.
                 order = ([COMPUTE, STORAGE] if rep % 2 == 0 else [STORAGE, COMPUTE]) + order

@@ -93,11 +93,12 @@ def episodes(rows):
     previous = {}
     events = []
     for r in rows:
-        uid = r["identity"]
+        uid = (r["identity"], r.get("feedback_bucket"))
         event = r["exploration_start"]
         if event:
             before = r["selected_side"] if event == "violation" else previous.get(uid)
-            item = dict(identity=uid, cause=event, start=r["identity_index"], phase=r["phase"],
+            item = dict(identity=r["identity"] if uid[1] is None else f"{uid[0]}/{uid[1]}",
+                        cause=event, start=r["identity_index"], phase=r["phase"],
                         before=before, installed=None, samples=0, completed=False,
                         first_post_side=None, switched=None, recovery_requests=None)
             current[uid] = item

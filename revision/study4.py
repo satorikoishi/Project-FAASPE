@@ -11,7 +11,8 @@ import sys
 from statistics import median
 
 from run import ROOT, OUT, CONFIG, MODEL, workload, digest
-from policies import (Strategy, registered, FULL, ARBITER, COMPUTE, STORAGE, JOINT, TRIGGER)
+from policies import (make_policy, registered, FULL, ARBITER, COMPUTE, STORAGE, JOINT, TRIGGER, FEEDBACK)
+from refined import COMBINED, LIMITS, margin
 from access_meta import InvocationAccessMeta, JKVAccessMeta
 from storage_heartbeat import StorageHeartbeatMonitor
 from transport4 import Bus, now, Request, Response, work, reference, cpu_fields, timing
@@ -24,6 +25,25 @@ NO_HB = "FaaSPE-NoHeartbeat"
 N = 1_000_000_000
 RAW = OUT/"raw"
 SEED = CFG["seed"]
+CPU_POLICY = "Combined-Delta"
+
+
+def trigger_floor(model, depth, load, costs):
+    """First size for which modeled saved transfer covers load and CPU difference.
+
+    This T4 workload repeats the same GET. Charge a dispatch margin and never
+    assume benefits outside the measured size range if no bucket wins.
+    """
+    c,s = costs or (0.,0.)
+    remote = model.storage_latency_us(load) + s
+    floor = CFG["threshold_bytes"]
+    for entry in model.cache_object_size_latency_us:
+        if entry["max_bytes"] < floor:
+            continue
+        if model.cache_latency_us(depth, floor)+c > remote + margin(remote):
+            return floor
+        floor = entry["max_bytes"]+1
+    return None
 
 
 def save(meta, rows):
@@ -40,13 +60,21 @@ class Lane:
     def __init__(self, bus, variant, monitor, quotas, correction=None):
         self.bus, self.variant, self.monitor, self.quotas = bus, variant, monitor, quotas
         base = FULL if variant == NO_HB or variant in ADJUSTED else variant
+        if variant == CPU_POLICY:
+            base = COMBINED
         if variant == MODEL_DELTA:
             base = ARBITER
         self.trigger = base in TRIGGER and variant != DISABLE_SIZE
-        self.feedback = base == FULL
-        self.policy = Strategy(base, CONFIG, {"d": CFG["d"], "unknown": "native"})
+        self.feedback = base in FEEDBACK
+        self.policy = make_policy(base, CONFIG, {"d": CFG["d"], "unknown": "native"})
         self.arb = registered(MODEL, "placement-trace", ["t4"], base)
-        if variant in ADJUSTED:
+        if variant == CPU_POLICY:
+            # Ignore small differences on identical resource profiles. The
+            # absolute common cost is still included in post-hoc predictions.
+            correction = dict(correction or {})
+            if quotas[0] == quotas[1]:
+                correction = {key: (median(pair),)*2 for key,pair in correction.items()}
+        if variant in ADJUSTED or variant == CPU_POLICY:
             self.arb = CostModel(self.arb, correction or {})
 
     async def invoke(self, i, key, depth, size, loops=0, seed=SEED):
@@ -59,18 +87,25 @@ class Lane:
                    load_us=load, initial=plan.placement, side=None, trigger=False, error="",
                    estimated_c_us=plan.compute_latency_us, estimated_s_us=plan.storage_latency_us,
                    policy_phase=plan.reason)
-        if self.variant in ADJUSTED:
+        if self.variant in ADJUSTED or self.variant == CPU_POLICY:
             row["calibrated"] = self.arb.get("t4",params) is not None
+        floor = CFG["threshold_bytes"]
+        if self.variant in (CPU_POLICY, COMBINED) and plan.placement == "native":
+            model = self.arb.base if self.variant == CPU_POLICY else self.arb
+            costs = self.arb.get("t4",params) if self.variant == CPU_POLICY else None
+            floor = trigger_floor(model.latency_model, depth, load, costs)
+            row["floor"] = floor
         op = now()
         try:
             result = None
             if plan.placement == "native":
                 for j in range(depth):
-                    safe = self.trigger and not j
-                    r = await self.bus.call(Request.GET, key, f"safe {loops} {seed}" if safe else "",
+                    safe = self.trigger and not j and floor is not None
+                    token = f"safe-cost {floor}" if "floor" in row else "safe"
+                    r = await self.bus.call(Request.GET, key, f"{token} {loops} {seed}" if safe else "",
                                             depth if safe else 0)
                     if r.resptype == Response.FUNC:
-                        if not safe or size < CFG["threshold_bytes"]:
+                        if not safe or size < floor:
                             raise ValueError("unsafe trigger")
                         result = r
                         row["trigger"] = True
@@ -96,6 +131,8 @@ class Lane:
                 row.update(cpu_fields(fields, loops, seed, percent))
             elapsed = (end-op)/1000
             self.policy.record("t4", side, elapsed, plan, params, meta, self.arb)
+            if hasattr(self.policy, "action"):
+                row["feedback_action"] = self.policy.action
             row.update(side=side, executor_us=elapsed, decision_us=(op-start)/1000,
                        expected_us=getattr(self.policy,"expected",None))
         except asyncio.TimeoutError:
@@ -126,6 +163,8 @@ async def initialize(bus, key, size):
 
 
 def hetero_points(mode):
+    if mode == "feedback":
+        return [(1,1024,1200000),(5,1024,1200000),(1,262144,1200000)]
     if mode == "smoke":
         return [(d, 1024, w) for d,w in zip([1,8], CFG["iterations"])]
     return [(d, 1024, w) for w in CFG["iterations"] for d in CFG["depths"]] + [
@@ -158,7 +197,7 @@ async def calibrate(bus,group,quotas):
 
 async def heterogeneous(bus, mode, group, quotas, delta):
     reps, warm, n = CFG["repetitions"], CFG["hetero_warmup"], CFG["hetero_n"]
-    if mode == "pilot":
+    if mode in ("pilot","feedback"):
         reps, warm, n = CFG["pilot_repetitions"], CFG["pilot_warmup"], CFG["pilot_n"]
     if mode == "smoke":
         reps, warm, n = 1, 2, 5
@@ -172,6 +211,8 @@ async def heterogeneous(bus, mode, group, quotas, delta):
             order = [COMPUTE, STORAGE, ARBITER, FULL]
             if delta:
                 order.extend(ADJUSTED)
+            if mode == "feedback":
+                order = [COMPUTE, STORAGE, FULL, ADJUSTED[0], COMBINED, CPU_POLICY]
             random.Random(SEED+rep+loops+d).shuffle(order)
             for v in order:
                 name = f"{group}-{d}-{size}-{loops}-{rep}-{v}"
@@ -209,7 +250,7 @@ async def main(mode, tag, group, local, storage, correction="off"):
                 raise RuntimeError("T4 unavailable")
             if mode != "contention":
                 await heterogeneous(bus, mode, group, quotas, correction=="delta")
-            if group == "equal" and mode in ("contention", "smoke", "full"):
+            if group == "equal" and mode in ("contention", "smoke", "full", "feedback"):
                 from contention4 import run
                 await run(bus, mode)
         finally:

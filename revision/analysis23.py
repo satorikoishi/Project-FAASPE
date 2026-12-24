@@ -145,7 +145,8 @@ def process(root, out):
     runs, diagnosis, differences, transitions, low, event_rates = [], [], [], [], [], []
     phases = []
     with gzip.open(out/"requests.csv.gz", "xt", compresslevel=3, newline="") as f:
-        writer = csv.DictWriter(f, FIELDS, extrasaction="ignore")
+        extra = ["feedback_bucket","feedback_action","bucket_index","gain_us"] if "limits" in manifest else []
+        writer = csv.DictWriter(f, FIELDS+extra, extrasaction="ignore")
         writer.writeheader()
         for case in manifest["cases"]:
             reference = reference_for(case, index, root, reps)
@@ -191,6 +192,9 @@ def process(root, out):
                                             total_executor_us=sum(x["actual_execution_latency_us"] for x in sub),
                                             total_client_us=sum(x["client_e2e_us"] for x in sub),
                                             npl=stats(sub)["npl"]))
+                    if extra:
+                        for action in ("guard_rejected","load_expired","sample_cap","no_clear_winner"):
+                            meta[action] = sum(r.get("feedback_action")==action for r in rows)
                     runs.append(dict(meta, warmup=len(warm),
                                      warmup_starts=sum(bool(r["exploration_start"]) for r in warm),
                                      warmup_exploration=sum(r["fallback_phase"] == "explore" for r in warm),
@@ -239,5 +243,8 @@ def process(root, out):
 if __name__ == "__main__":
     root, out = map(Path, sys.argv[1:])
     process(root, out)
-    from plot23 import render
+    if "limits" in json.loads((root/"study.json").read_text()):
+        from plot_refined import render
+    else:
+        from plot23 import render
     render(out)

@@ -106,7 +106,7 @@ def analyze(tag, events, compact):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     task = parser.add_mutually_exclusive_group()
-    task.add_argument("--run", choices=["preflight", "pilot", "smoke", "contention", "heterogeneous", "full"])
+    task.add_argument("--run", choices=["preflight", "pilot", "smoke", "contention", "heterogeneous", "full", "feedback"])
     task.add_argument("--analyze",metavar="T4_ID")
     parser.add_argument("--events",action="store_true",help="With --analyze export events.csv.gz on node 0")
     parser.add_argument("--keep-raw-remote", action="store_true")
@@ -120,4 +120,4 @@ if __name__ == "__main__":
     if args.run:
         if args.delta and args.run not in ("heterogeneous","full","smoke"):
             parser.error("--delta requires heterogeneous, full or smoke")
-        run(args.run, args.keep_raw_remote, args.delta)
+        run(args.run, args.keep_raw_remote, args.delta or args.run == "feedback")

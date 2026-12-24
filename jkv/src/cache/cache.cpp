@@ -2,6 +2,9 @@
 #include "util/config.hpp"
 
 #include <chrono>
+#ifdef FAASPE_T4
+#include <sstream>
+#endif
 
 namespace {
 constexpr const char* HEARTBEAT_PREFIX = "HEARTBEAT:";
@@ -224,8 +227,20 @@ bool CacheServer::MaybeDispatchObjectSizeTrigger(const Request& req, const Value
     // The isolated replay client authorizes only its first, side-effect-free GET.
     if (func_name == "T1") {
 #ifdef FAASPE_T4
-        if (req.payload().value().rfind("safe ", 0) != 0) return false;
-        params = req.key() + " " + std::to_string(req.payload().version()) + " " + req.payload().value().substr(5);
+        const auto& token = req.payload().value();
+        if (token.rfind("safe-cost ", 0) == 0) {
+            // Only the cache knows the actual size. Never relax the global threshold.
+            std::istringstream in(token.substr(10));
+            int64_t floor, loops, seed;
+            std::string extra;
+            if (!(in >> floor >> loops >> seed) || (in >> extra) || floor < threshold ||
+                object_size < floor || loops < 0 || seed < 0) return false;
+            params = req.key() + " " + std::to_string(req.payload().version()) + " " +
+                     std::to_string(loops) + " " + std::to_string(seed);
+        } else {
+            if (token.rfind("safe ", 0) != 0) return false;
+            params = req.key() + " " + std::to_string(req.payload().version()) + " " + token.substr(5);
+        }
 #else
         if (!req.has_payload() || req.payload().value() != "safe") return false;
         params = req.key() + " " + std::to_string(req.payload().version());

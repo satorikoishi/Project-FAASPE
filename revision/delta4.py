@@ -33,6 +33,9 @@ class CostModel:
     def get(self, name, params):
         return self.training.get((name, params.get("loops")))
 
+    def access_depth(self, name, params):
+        return self.base.access_depth(name, params)
+
     def explain(self, name, params):
         plan = self.base.explain(name, params)
         costs = self.get(name, params)
