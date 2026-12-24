@@ -1,0 +1,9 @@
+{
+  "arms": 200,
+  "measured": 48000,
+  "warmup": 0,
+  "forced_replays_per_side": 5,
+  "cases": 5,
+  "policies": 8,
+  "signature_checks": "pass"
+}

@@ -1,5 +1,7 @@
 # FaaSPE · IEEE TCC 大修进展与证据评估
 
+后续工作见[局部增强设计讨论](profiler-proposal.md)和[新增 CloudLab 消融及负结果](profiler-results.md)。下文保留增强前的证据判断。
+
 评估范围为投稿版论文、三位审稿人的意见，以及 `tcc-major-revision` 分支截至 `bb6ac94` 的代码和 CloudLab 记录。审稿编号沿用[任务书](../FaaSPE-TCC-Codex.md)。本文是返修工作报告，文中的改进方案尚未实现或验证。
 
 ## 一、目前可以向审稿人主张什么

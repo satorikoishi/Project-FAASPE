@@ -1,0 +1,10 @@
+{
+  "paper_topology": {"controller": 1, "shards": 6, "requester": 1},
+  "actual_topology": {"controller_and_requester": 1, "shards": 1},
+  "warmup": 100, "measured": 1000, "repetitions": 5, "outstanding": 1,
+  "seed": 841, "static_depth": 1, "object_bytes": 1024, "linear_depth": 4,
+  "trigger_bytes": 131072, "gamma": 1.5, "delta_us": 200,
+  "window": 10, "limit": 5, "samples_per_side": 10, "recheck": 100,
+  "heartbeat_interval_ms": 500, "timeout_ms": 10000,
+  "cache": "hot", "consistency": "LWW", "isolation": "none"
+}
