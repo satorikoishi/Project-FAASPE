@@ -12,7 +12,7 @@ from run import (CONFIG, MODEL, ROOT, OUT, FUNCTIONS, requests, session, workloa
                  InvocationLogger, StorageHeartbeatMonitor, invoke, write_csv)
 from policies import (COMPUTE, STORAGE, DIRECT, TRIGGER, FEEDBACK, VARIANTS, StudyClient,
                       make_policy, registered, JOINT, FULL, NO_V)
-from refined import REFINED, LIMITS, COMBINED
+from refined import REFINED, LIMITS, COMBINED, REUSE, BUDGET, SELECTIVE
 
 RAW = OUT / "raw"
 DEPTHS = (1, 2, 3, 4, 6, 8)
@@ -22,6 +22,11 @@ RARE = (1, 5, 20, 100)
 
 
 def design(mode):
+    if mode == "cache":
+        return ["cache-0","cache-25","cache-75","cache-100","cache-switch"], 5
+    if mode == "confirm":
+        return ["dynamic","load","khop-stable","khop-random","mixed-new",
+                "cache-0","cache-50","cache-100"], 5
     if mode == "profiler":
         return ["depth-3", "list-4", *DYNAMIC, "alternating", "boundary-mix"], 3
     if mode == "holdout":
@@ -40,6 +45,10 @@ def inputs(case, mode):
     kind, _, value = case.partition("-")
     identities = 1
     warm, n = CONFIG["warmup"], CONFIG["measured"]
+    if mode == "confirm":
+        warm,n = 0,300
+    if mode == "cache":
+        warm,n = 0,240
     if mode in ("profiler", "holdout"):
         warm, n = (30, 150) if mode == "profiler" else (0, 240)
     if mode == "matrix":
@@ -52,9 +61,16 @@ def inputs(case, mode):
         trace = [("value-1024", d, 0) for d in (1, 8, 2, 4)]
         data = {"value-1024": "a"*1024}
         name = "placement-trace"
+    elif kind == "cache":
+        # Unique keys. The fraction refers to first GETs, not all 3 reads.
+        name = "placement-trace"
+        data = {f"value-{i}": "a"*1024 for i in range(n)}
+        trace = [(k,3,0) for k in data]
+        if value != "switch":
+            random.Random(67523 if mode=="cache" else 32117).shuffle(trace)
     elif case in ("alternating", "boundary-mix", "mixed-new", "sizes-new"):
         name = "placement-trace"
-        rng = random.Random(91273 if mode == "holdout" else 481)
+        rng = random.Random({"holdout":91273, "confirm":32117}.get(mode,481))
         pairs = [(d, 1024) for d in range(3,8)]
         if case == "alternating":
             pairs = [(1,1024), (8,1024)]
@@ -144,6 +160,13 @@ def arm(client, tag, serial, case, spec, rep, variant, frozen):
     for key, value in data.items():
         if not client.put(prefix+key, value, 1):
             raise RuntimeError("init failed")
+    if case.startswith("cache-"):
+        client.clear()
+        hot = (set(list(data)[n//3:2*n//3]) if case=="cache-switch" else
+               set(list(data)[:n*int(case.split("-")[1])//100]))
+        for key in sorted(hot):
+            if client.get(prefix+key) != (data[key],1,True):
+                raise RuntimeError("cache preparation failed")
     client.direct = variant == DIRECT
     names = [f"{name}/{case}/{rep}/{i}" for i in range(schedule[-1][0]+1)]
     arb = registered(MODEL, name, names, variant)
@@ -190,6 +213,9 @@ def arm(client, tag, serial, case, spec, rep, variant, frozen):
                     raise RuntimeError("invalid application result")
                 results.append(received)
                 checked_access(row, data)
+                if case.startswith("cache-") and row["selected_side"]=="compute":
+                    if row["cache_misses"] != int(key not in hot) or row["cache_hits"]+row["cache_misses"] != arg:
+                        raise RuntimeError("unexpected cache initialization")
     finally:
         client.active = client.direct = False
         with gzip.open(RAW / (run + ".jsonl.gz"), "xt", compresslevel=2) as f:
@@ -255,15 +281,23 @@ def run(mode, tag):
     cases, reps = design(mode)
     RAW.mkdir()
     variants = VARIANTS
-    if mode in ("profiler", "holdout"):
+    if mode in ("profiler", "holdout", "confirm", "cache"):
         variants = [COMPUTE, STORAGE, JOINT, FULL, NO_V]
         variants.extend(REFINED if mode == "profiler" else [COMBINED])
+        if mode == "confirm":
+            variants.extend([REUSE,BUDGET])
+        if mode == "cache":
+            variants.extend([BUDGET,SELECTIVE])
     manifest = dict(mode=mode, config=CONFIG, cases=cases, repetitions=reps, variants=variants,
                     model=MODEL, tag=tag, load="0/2000 us injected on storage FUNC, PING every 5",
                     clock="perf_counter_ns", unit="us", cache="hot", executor="execute",
                     client="same-host Pipe RTT", consistency="single shard LWW, L0")
     if COMBINED in variants:
         manifest.update(limits=LIMITS, trace_seed=91273 if mode=="holdout" else 481)
+        if mode=="confirm":
+            manifest.update(trace_seed=32117, cache="hot except cache-N: N% of first GETs hot", budget_per_side=3)
+        if mode=="cache":
+            manifest.update(trace_seed=67523,cache="first GET: N% hot or cold-hot-cold thirds",budget_per_side=3)
     (OUT/"study.json").write_text(json.dumps(manifest, indent=2))
     records = []
     with session(tag, CONFIG, "study", client_type=StudyClient, trigger=True) as client:

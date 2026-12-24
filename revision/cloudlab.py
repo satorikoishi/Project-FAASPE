@@ -147,7 +147,8 @@ def reanalyze(tag, compact):
     out.mkdir(parents=True)
     data = io.BytesIO()
     with tarfile.open(fileobj=data, mode="w:gz") as tar:
-        for name in ("analysis23.py", "metrics23.py", "plot23.py", "plot_refined.py", "test_metrics23.py"):
+        for name in ("analysis23.py", "metrics23.py", "plot23.py", "plot_refined.py",
+                     "refined.py", "test_metrics23.py"):
             tar.add(Path("revision") / name, arcname=name)
     py = "~/t01-env/bin/python"
     cmd = (f"set -eo pipefail; cd {remote}; test -s output/arms.csv; mkdir {dest}; "
@@ -173,7 +174,7 @@ if __name__ == "__main__":
                         help="For large T23 batches retrieve summaries, retaining raw logs on node 0")
     task = parser.add_mutually_exclusive_group()
     task.add_argument("--run", choices=["smoke", "full", "audit", "t23-smoke", "t23-matrix", "t23-full",
-                                        "t23-profiler", "t23-holdout"])
+                                        "t23-profiler", "t23-holdout", "t23-confirm", "t23-cache"])
     task.add_argument("--analyze", metavar="T23_ID")
     args = parser.parse_args()
     check()

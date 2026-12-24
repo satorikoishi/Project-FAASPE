@@ -4,7 +4,7 @@ from jkv_pb2 import Request
 from arbiter import Arbiter, DEFAULT_PROFILES, PlacementLatencyModel
 from profiler import InvocationPlan
 from bench_util import strategy_placement
-from refined import REFINED, Refined
+from refined import REFINED, LIGHT, Refined
 
 COMPUTE = "Compute-Side"
 STORAGE = "Storage-Side"
@@ -20,12 +20,12 @@ PROFILER = "Profiler-Only"
 PROXIES = {"Kayak-proxy": "kayak", "ASFP-proxy": "asfp"}
 VARIANTS = [COMPUTE, STORAGE, DIRECT, SIZE, DEPTH, JOINT, STATIC, ARBITER, PROFILER,
             FULL, NO_V, *PROXIES]
-TRIGGER = {SIZE, JOINT, ARBITER, FULL, NO_V, *REFINED}
-FEEDBACK = {PROFILER, FULL, NO_V, *REFINED}
+TRIGGER = {SIZE, JOINT, ARBITER, FULL, NO_V, *REFINED, *LIGHT}
+FEEDBACK = {PROFILER, FULL, NO_V, *REFINED, *LIGHT}
 
 
 def make_policy(variant, cfg, frozen):
-    return Refined(variant, cfg) if variant in REFINED else Strategy(variant, cfg, frozen)
+    return Refined(variant, cfg) if variant in REFINED + LIGHT else Strategy(variant, cfg, frozen)
 
 
 class StudyClient(ReplayClient):

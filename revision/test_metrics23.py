@@ -72,6 +72,19 @@ def test_oracle_pairs_by_key_k_and_load_and_median():
         oracle(c, s[:-1])
 
 
+def test_interleaved_episodes_do_not_cross_input_buckets():
+    def row(i, bucket, start, done=False):
+        return dict(identity=0, identity_index=i, feedback_bucket=bucket,
+                    phase="measure", fallback_phase="explore", exploration_start=start,
+                    selected_side="compute", error_final=False,
+                    exploration_completed=done, override_after="compute" if done else None)
+    rows = [row(0,"k1","unknown"), row(1,"k2","unknown"),
+            row(2,"k1",None,True), row(3,"k2",None), row(4,"k2",None,True)]
+    a,b = episodes(rows)
+    assert a["identity"]=="0/k1" and a["samples"]==2 and a["completed"]
+    assert b["identity"]=="0/k2" and b["samples"]==3 and b["completed"]
+
+
 def test_episodes_and_censoring():
     def row(i, phase, event, side, done=False):
         return dict(identity=0, identity_index=i, phase="measure", fallback_phase=phase,

@@ -60,7 +60,7 @@ def test_load_and_cap():
     assert info["feedback_action"]=="sample_cap" and not info["exploration_completed"]
 
 
-@pytest.mark.parametrize("mode",["profiler","holdout"])
+@pytest.mark.parametrize("mode",["profiler","holdout","confirm","cache"])
 def test_frozen_trace(mode):
     for case in design(mode)[0]:
         spec = inputs(case,mode)
@@ -77,3 +77,32 @@ def test_cpu_cost_floor():
     assert trigger_floor(model, 1, 15000, None) is None
     assert trigger_floor(model, 1, 0, (3000,17000)) is None
     assert trigger_floor(model, 1, 2000, None) > 262144
+
+
+@pytest.mark.parametrize("workload",["placement-trace","k-hop"])
+def test_reuse_equivalence(workload):
+    from refined import REUSE
+    from access_meta import InvocationAccessMeta
+    p,a = make(COMBINED,workload)
+    q,b = make(REUSE,workload)
+    for d,load,latency in ([(1,0,2500),(8,0,2000),(1,0,2500),(8,3000,1000)]*12):
+        params = dict(depth=d,k=1,storage_load_us=load)
+        meta = InvocationAccessMeta()
+        left,right = p.choose("x",params,a),q.choose("x",params,b)
+        assert left==right
+        for obj,arb,plan in ((p,a,left),(q,b,right)):
+            obj.record("x",plan.placement,latency,plan,params,meta,arb)
+        assert p.details("x",left,latency)==q.details("x",right,latency)
+
+
+def test_selective_uses_only_completed_misses():
+    from refined import SELECTIVE
+    from access_meta import InvocationAccessMeta
+    p,a = make(SELECTIVE)
+    for i,miss in enumerate([0,0,1,1]):
+        params = dict(depth=3)
+        plan = p.choose("x",params,a)
+        assert plan.reason=="normal"
+        p.record("x","native",3000,plan,params,InvocationAccessMeta(cache_misses=miss),a)
+        assert (p.event=="violation")== (i==3)
+    assert p.choose("x",params,a).reason=="explore"

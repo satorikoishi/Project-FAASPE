@@ -10,6 +10,10 @@ GUARD = "Guarded"
 ADAPT = "AdaptiveOverride"
 COMBINED = "Combined"
 REFINED = (RECHECK, BUCKET, GUARD, ADAPT, COMBINED)
+REUSE = "Reuse"
+BUDGET = "Budget"
+SELECTIVE = "Selective"
+LIGHT = (REUSE, BUDGET, SELECTIVE)
 # Fixed before collecting any data. Margins are hypotheses, not fitted effects.
 LIMITS = dict(abs_us=100, relative=0.10, load_change_us=500, max_depth=8, max_k=2)
 
@@ -26,24 +30,49 @@ def margin(cost):
     return LIMITS["abs_us"] + LIMITS["relative"] * cost
 
 
+class InvocationCosts:
+    """One evaluation per call. Only used with the T23 immutable base Arbiter."""
+    def __init__(self, arbiter, name, params):
+        self.decision = arbiter.explain(name, params)
+        self.model = arbiter.latency_model
+        self.storage = self.model.storage_latency_us(params.get("storage_load_us", 0))
+
+    def explain(self, name, params):
+        return self.decision
+
+    def access_depth(self, name, params):
+        return self.decision.access_depth
+
+    def estimate_latency_us(self, name, params, placement, observed_object_size=None):
+        if placement == "func":
+            return self.storage
+        if observed_object_size is None or self.decision.access_depth is None:
+            return self.decision.compute_latency_us
+        return self.model.cache_latency_us(self.decision.access_depth, observed_object_size)
+
+
 class Refined(ObservedProfiler):
     def __init__(self, variant, cfg):
-        if variant not in REFINED:
+        if variant not in REFINED + LIGHT:
             raise ValueError(variant)
         super().__init__(enabled=True, explore_on_unknown=True, violation_factor=cfg["gamma"],
                          violation_slack_us=cfg["delta_us"], violation_window=cfg["window"],
                          violation_limit=cfg["limit"], explore_samples=cfg["samples_per_side"],
                          recheck_interval=cfg["recheck"])
         self.variant = variant
-        self.bucketed = variant in (BUCKET, COMBINED)
-        self.guard = variant in (GUARD, COMBINED)
-        self.adapt = variant in (ADAPT, COMBINED)
+        self.bucketed = variant in (BUCKET, COMBINED, *LIGHT)
+        self.guard = variant in (GUARD, COMBINED, *LIGHT)
+        self.adapt = variant in (ADAPT, COMBINED, *LIGHT)
+        if variant in (BUDGET, SELECTIVE):
+            self.explore_samples = min(3,self.explore_samples)
         self.count = Counter()
 
     def _profile(self, name):
         return super()._profile(self.key)
 
     def choose(self, name, params, arbiter):
+        if self.variant in LIGHT:
+            self.costs = arbiter = InvocationCosts(arbiter, name, params)
         self.count[name] += 1
         self.load = params.get("storage_load_us", 0)
         bucket = context(arbiter.access_depth(name, params), params.get("k")) if self.bucketed else "all"
@@ -53,16 +82,18 @@ class Refined(ObservedProfiler):
         p = self._profile(name)
         if not hasattr(p, "normal_costs"):
             p.normal_costs = deque(maxlen=self.violation_window)
+            p.misses = deque(maxlen=self.violation_window)
             p.last_side = None
             p.load_anchor = self.load
             p.uses_at_install = 0
-        # Discard stale comparisons, even during sampling. Only invalidate an
-        # installed side on a load change large enough to reverse its advantage.
+        # Discard stale comparisons, even during sampling. The load change
+        # threshold uses the absolute gap regardless of its direction.
         if self.adapt and (p.override_placement or p.exploring):
             if abs(self.load-p.load_anchor) >= max(LIMITS["load_change_us"], getattr(p, "gap", 0)):
                 p.exploring = False
                 p.override_placement = ""
                 p.normal_costs.clear()
+                p.misses.clear()
                 p.recent_violations.clear()
                 self.action = "load_expired"
         return super().choose(name, params, arbiter)
@@ -75,15 +106,20 @@ class Refined(ObservedProfiler):
     def record(self, function_name, placement, latency_us, plan=None, params=None,
                access_meta=None, arbiter=None):
         plan = plan or self.last_plan()
+        if self.variant in LIGHT and arbiter is not None:
+            arbiter = self.costs
         p = self._profile(function_name)
         if self.guard and plan.reason == "normal":
             # A redirected GET is not evidence about executing the initial side.
             if p.last_side != placement or plan.placement != placement:
                 p.normal_costs.clear()
+                p.misses.clear()
                 p.recent_violations.clear()
             p.last_side = placement
             if plan.placement == placement:
                 p.normal_costs.append(latency_us)
+                if self.variant == SELECTIVE:
+                    p.misses.append(getattr(access_meta, "cache_misses", 0) > 0)
             self.other = plan.storage_latency_us if placement == "native" else plan.compute_latency_us
         super().record(function_name, placement, latency_us, plan, params, access_meta, arbiter)
         if self.guard and plan.placement != placement and plan.reason == "normal":
@@ -91,6 +127,11 @@ class Refined(ObservedProfiler):
 
     def _start_explore(self, p):
         if self.guard and p.recent_violations and not p.override_placement:
+            # Evidence of repeated remote reads is required only for native
+            # to FUNC correction. An unknown RPN still gets a two-sided probe.
+            if self.variant == SELECTIVE and p.last_side=="native" and sum(p.misses)<self.violation_limit:
+                self.action = "miss_guard"
+                return
             if self.other is not None and p.normal_costs:
                 self.gain = median(p.normal_costs)-self.other
             if (len(p.normal_costs) < self.violation_limit or self.gain is None or
@@ -99,6 +140,7 @@ class Refined(ObservedProfiler):
                 return
         super()._start_explore(p)
         p.normal_costs.clear()
+        p.misses.clear()
         p.load_anchor = self.load
         p.gap = 0
 

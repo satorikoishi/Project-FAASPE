@@ -144,6 +144,7 @@ def process(root, out):
             print(hashlib.sha256(path.read_bytes()).hexdigest(), " raw/"+path.name, file=checksums)
     runs, diagnosis, differences, transitions, low, event_rates = [], [], [], [], [], []
     phases = []
+    cache_phases = []
     with gzip.open(out/"requests.csv.gz", "xt", compresslevel=3, newline="") as f:
         extra = ["feedback_bucket","feedback_action","bucket_index","gain_us"] if "limits" in manifest else []
         writer = csv.DictWriter(f, FIELDS+extra, extrasaction="ignore")
@@ -193,8 +194,12 @@ def process(root, out):
                                             total_client_us=sum(x["client_e2e_us"] for x in sub),
                                             npl=stats(sub)["npl"]))
                     if extra:
-                        for action in ("guard_rejected","load_expired","sample_cap","no_clear_winner"):
+                        for action in ("guard_rejected","load_expired","sample_cap","no_clear_winner","miss_guard"):
                             meta[action] = sum(r.get("feedback_action")==action for r in rows)
+                    if case == "cache-switch":
+                        for i,label in enumerate(("cold1","hot","cold2")):
+                            part = rows[i*len(rows)//3:(i+1)*len(rows)//3]
+                            cache_phases.append(dict(rep=rep,variant=variant,phase=label,**stats(part)))
                     runs.append(dict(meta, warmup=len(warm),
                                      warmup_starts=sum(bool(r["exploration_start"]) for r in warm),
                                      warmup_exploration=sum(r["fallback_phase"] == "explore" for r in warm),
@@ -209,6 +214,7 @@ def process(root, out):
         ("metrics", runs, ["case", "variant", "supported"]),
         ("support", support_breakdown(runs), ["supported", "variant"]),
         ("load", phases, ["injected_us", "variant"]),
+        ("cache_phases", cache_phases, ["phase", "variant"]),
         ("diagnosis", diagnosis, ["case", "variant", "scope", "tolerance_pct", "supported"]),
         ("benefit", differences, ["case"]),
         ("recovery", event_rates, ["case", "variant", "cause", "supported"])]:

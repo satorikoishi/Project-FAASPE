@@ -94,6 +94,8 @@ def episodes(rows):
     events = []
     for r in rows:
         uid = (r["identity"], r.get("feedback_bucket"))
+        if r.get("feedback_action") == "load_expired":
+            current.pop(uid, None)
         event = r["exploration_start"]
         if event:
             before = r["selected_side"] if event == "violation" else previous.get(uid)
