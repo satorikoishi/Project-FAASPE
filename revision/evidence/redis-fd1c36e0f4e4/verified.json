@@ -1,0 +1,11 @@
+{
+  "mode": "full",
+  "measurements": 41000,
+  "checked": 45100,
+  "value_bytes": 1398104,
+  "source_digests": [
+    "9aab1eb2d38ca3c1123db295cca1a3f6ed536d31b89305447668f500171b0eba",
+    "05b593259911e2d7c2987c342f7fc7bc0cac847c078155bbecc41cb9804f8bd1"
+  ],
+  "raw_sha256": "6ae300969725c3892644b3acb706abadca61222edbfa3e3a9a43871b4eb134c9"
+}

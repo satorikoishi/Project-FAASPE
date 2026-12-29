@@ -4,3 +4,4 @@
 *.txt text eol=lf
 *.cmake text eol=lf
 CMakeLists.txt text eol=lf
+revision/evidence/redis-*/raw.csv text eol=lf

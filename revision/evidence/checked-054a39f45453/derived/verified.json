@@ -1,0 +1,8 @@
+{
+  "tag": "checked-054a39f45453",
+  "mode": "lean",
+  "arms": 378,
+  "requests": 77520,
+  "validated": "inputs, visits, final values and versions, clocks",
+  "ordered_value_crc": false
+}

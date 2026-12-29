@@ -1,0 +1,7 @@
+{
+  "arms": 60,
+  "measurements": 36000,
+  "final_ring": 1000,
+  "validation": "terminal key each call, final ring, Arbiter/Lookup agreement",
+  "raw_sha256": "fbe8190dffb09e540d3fa3c1821a23aa1d6af5521682c88cff652e05d014bd62"
+}

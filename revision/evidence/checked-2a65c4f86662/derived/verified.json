@@ -1,0 +1,8 @@
+{
+  "tag": "checked-2a65c4f86662",
+  "mode": "learn",
+  "arms": 315,
+  "requests": 107000,
+  "validated": "inputs, visits, final values and versions, clocks",
+  "ordered_value_crc": true
+}

@@ -1,0 +1,15 @@
+{
+  "arms": 110,
+  "events": 676757,
+  "tag": "t4-1e52cca00c19",
+  "mode": "gate",
+  "injected_us": 0,
+  "fg": 648707,
+  "errors": 0,
+  "background": 17050,
+  "timeouts": 0,
+  "bg_skipped": 0,
+  "peak_reached": 110,
+  "contention_arms": 110,
+  "cpu_arms": 0
+}

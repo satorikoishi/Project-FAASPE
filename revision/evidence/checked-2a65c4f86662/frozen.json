@@ -1,0 +1,47 @@
+{
+  "d": 3,
+  "unknown": "native",
+  "floors": {
+    "1": 65537,
+    "2": 1025,
+    "3": 0,
+    "4": 0,
+    "5": 0,
+    "6": 0,
+    "7": 0,
+    "8": 0,
+    "16": 0
+  },
+  "refit": {
+    "linear_start_depth": 4,
+    "small_depth_cache_latency_us": {
+      "1": 519.509,
+      "2": 936.851,
+      "3": 1119.531
+    },
+    "storage_base_latency_us": 1038.562,
+    "cache_object_size_latency_us": [
+      {
+        "max_bytes": 1024,
+        "latency_us": 519.509
+      },
+      {
+        "max_bytes": 16384,
+        "latency_us": 653.621
+      },
+      {
+        "max_bytes": 65536,
+        "latency_us": 964.426
+      },
+      {
+        "max_bytes": 131072,
+        "latency_us": 1599.088
+      },
+      {
+        "max_bytes": 262144,
+        "latency_us": 3580.594
+      }
+    ]
+  },
+  "wall_us": 7534238.731
+}
