@@ -17,7 +17,7 @@ async def wait_until(target):
     await asyncio.sleep(max(0,(target-now())/N))
 
 
-async def trial(bus, case, trace, v, count, rates, duration, rep, index):
+async def trial(bus, case, trace, v, count, rates, duration, rep, index, fixed=False):
     mon = monitor()
     mon.enabled = v != NO_HB
     lanes = [Lane(bus, v, mon, (100,100)) for _ in range(count)]
@@ -60,6 +60,15 @@ async def trial(bus, case, trace, v, count, rates, duration, rep, index):
             rows.append(dict(row,lane=rank))
 
     async def heartbeat():
+        if fixed:
+            # Independent deadlines prevent a slow reply from reducing probe traffic.
+            async def scheduled(i,deadline):
+                await wait_until(deadline)
+                result = await ping(bus,mon,i)
+                rows.append(dict(result,scheduled=deadline))
+            await asyncio.gather(*(scheduled(i,due) for i,due in
+                                  enumerate(range(start,stop,CFG["heartbeat_ms"]*1_000_000))))
+            return
         await wait_until(start)
         while mon.enabled and now()<stop:
             rows.append(await ping(bus, mon, len(rows)))
@@ -103,7 +112,8 @@ async def trial(bus, case, trace, v, count, rates, duration, rep, index):
         name = f"{case}-{v}-{count}-{rep}-"+("switch" if any(rates) else "idle")
         save(dict(name=name, kind="load", case=case, variant=v, outstanding=count, rep=rep,
                   rates=rates, duration=duration, start=start, stop=stop, sent=sent,
-                  skipped=skipped, trace=digest(trace), real_func=True),rows)
+                  skipped=skipped, trace=digest(trace), real_func=True,
+                  **({"period_ns":CFG["heartbeat_ms"]*1_000_000} if fixed else {})),rows)
     finally:
         bus.background = None
         if process and process.returncode is None:
@@ -125,6 +135,21 @@ async def run(bus, mode):
               "deep":[(prefix+"value-1024",8,1024)],
               "dynamic":[(prefix+k,d,len(data[k])) for k,d in pairs]}
     index = 0
+    if mode in ("signal","gate"):
+        from study4 import BLIND, GATE, PING_ONLY, LOCAL_ONLY, PAIR
+        from refined import REUSE
+        from policies import NO_V, ARBITER
+        for rep in range(CFG["repetitions"]):
+            variants = [COMPUTE,STORAGE,JOINT,FULL,BLIND,NO_V,REUSE,ARBITER,GATE]
+            if mode=="gate":
+                variants = [COMPUTE,JOINT,FULL,BLIND,NO_V,REUSE,ARBITER,GATE,PING_ONLY,LOCAL_ONLY,PAIR]
+            order = [(v,rates) for v in variants for rates in ([0],CFG["rates"])]
+            random.Random((25710 if mode=="signal" else 78120)+rep).shuffle(order)
+            for v,rates in order:
+                index += 1
+                await trial(bus,"deep-signal",traces["deep"],v,4,rates,duration,rep,index,fixed=True)
+            print(mode,rep,index,flush=True)
+        return
     if mode=="feedback":
         from refined import COMBINED, ADAPT
         from policies import NO_V

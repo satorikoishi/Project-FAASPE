@@ -122,6 +122,13 @@ def load_run(a, rows):
         raise ValueError("background count mismatch")
     if a["variant"]=="FaaSPE-NoHeartbeat" and any(r["channel"]=="hb" for r in rows):
         raise ValueError("heartbeat ablation sent PING")
+    if a.get("case")=="deep-signal":
+        expected = list(range(a["start"],a["stop"],a["period_ns"]))
+        pings = [r for r in rows if r["channel"]=="hb"]
+        if sorted(r["scheduled"] for r in pings)!=expected or any(r["error"] for r in pings):
+            raise ValueError("unmatched PING schedule")
+        if a["variant"]=="FaaSPE-Blind" and any(r["load_us"] for r in all_fg):
+            raise ValueError("blind policy observed heartbeat")
     duration = a["duration"]
     labels = ["idle"] if len(a["rates"])==1 else ["low1","high","low2"]
     for i, rate in enumerate(a["rates"]):
@@ -133,6 +140,9 @@ def load_run(a, rows):
         if peak > a["outstanding"]:
             raise ValueError("invalid concurrency")
         values = foreground(fg,duration)
+        if a["case"]=="deep-signal":
+            quantiles(values,"hb_lag",((r["start"]-r["scheduled"])/1000
+                                       for r in rows if r["channel"]=="hb" and left<=r["scheduled"]<right))
         if a["case"].startswith("deep-"):
             values.update(expirations=sum(r.get("feedback_action")=="load_expired" for r in fg),
                           override=sum(r["policy_phase"]=="fallback" for r in fg),
@@ -205,7 +215,20 @@ def matrix(design, arms):
     delta = design.get("correction")=="delta"
     smoke = mode=="smoke"
     expected = set()
-    if mode != "contention":
+    if mode in ("signal","gate"):
+        variants = ["Compute-Side","Storage-Side","Depth+Size","FaaSPE","FaaSPE-Blind",
+                    "FaaSPE-NoViolation","Reuse","Arbiter-Only","Arbiter-Gate"]
+        if mode=="gate":
+            variants.remove("Storage-Side")
+            variants.extend(["Arbiter-Ping","Arbiter-Local","Arbiter-2Ping"])
+        for rep,v,kind in product(range(cfg["repetitions"]),variants,["switch","idle"]):
+            expected.add(f"deep-signal-{v}-4-{rep}-{kind}")
+        for arm in arms:
+            idle = arm["name"].endswith("-idle")
+            if (arm["rates"]!=([0] if idle else cfg["rates"]) or arm["duration"]!=cfg["phase_seconds"]
+                or arm["period_ns"]!=cfg["heartbeat_ms"]*1_000_000 or arm["outstanding"]!=4):
+                raise ValueError("signal experiment config changed")
+    elif mode != "contention":
         variants = ["Compute-Side","Storage-Side","Arbiter-Only","FaaSPE"]
         if delta:
             variants += ["Arbiter-Delta","FaaSPE-Delta","FaaSPE-Delta-NoTrigger"]
@@ -294,6 +317,10 @@ def report(root, dest):
         table(dest/"timeline_summary.csv",aggregate(bins,["case","variant","outstanding","bin"]))
         table(dest/"load.csv",load)
         table(dest/"load_summary.csv",aggregate(load,["case","variant","outstanding","phase"]))
+        if design["mode"] in ("signal","gate"):
+            matched = signal_effects(load)
+            table(dest/"paired.csv",matched)
+            table(dest/"paired_summary.csv",aggregate(matched,["phase","variant","baseline"]))
     verified = dict(arms=len(arms),events=sum(a["records"] for a in arms),tag=design["tag"],
                     mode=design["mode"],injected_us=0,fg=sum(r["n"] for r in cpu+trials),
                     errors=sum(r["errors"] for r in cpu+trials),background=sum(a["sent"] for a in trials),
@@ -303,6 +330,25 @@ def report(root, dest):
                     contention_arms=len(trials),cpu_arms=len(cpu))
     (dest/"verified.json").write_text(json.dumps(verified,indent=2))
     print(verified,flush=True)
+
+
+def signal_effects(load):
+    data = {(r["rep"],r["phase"],r["variant"]):r for r in load}
+    result = []
+    for (rep,phase,v),r in data.items():
+        for b in ("FaaSPE-Blind","FaaSPE","Arbiter-Only","Compute-Side","Depth+Size",
+                  "Arbiter-Ping","Arbiter-Local","Reuse","FaaSPE-NoViolation"):
+            if v==b or (rep,phase,b) not in data:
+                continue
+            reference = data[rep,phase,b]
+            def percent(k,sign):
+                x,y = r[k], reference[k]
+                return 100*sign*(x/y-1) if x is not None and y else None
+            result.append(dict(rep=rep,phase=phase,variant=v,baseline=b,
+                               goodput_gain_pct=percent("throughput",1),
+                               p95_saved_pct=percent("client_p95_us",-1),
+                               p99_saved_pct=percent("client_p99_us",-1)))
+    return result
 
 
 if __name__ == "__main__":
@@ -316,7 +362,10 @@ if __name__ == "__main__":
     report(root,dest)
     if args.events:
         export_events(root,dest/"events.csv.gz")
-    if json.loads((root/"design.json").read_text())["mode"]=="feedback":
+    mode = json.loads((root/"design.json").read_text())["mode"]
+    if mode in ("signal","gate"):
+        from plot4 import signal as render
+    elif mode=="feedback":
         from plot4 import feedback as render
     else:
         from plot4 import render

@@ -147,6 +147,27 @@ def feedback(out):
     plt.close(fig)
 
 
+def signal(out):
+    folder = out/"figures"
+    folder.mkdir()
+    rows = read(out/"load_summary.csv")
+    fig,axes = plt.subplots(1,3,figsize=(11,4))
+    stages = ["idle","low1","high","low2"]
+    for ax,k,label in zip(axes,["throughput","client_p95_us","storage_ratio"],
+                          ["Goodput (req/s)","Client p95 (ms)","Storage share"]):
+        for v in sorted({r["variant"] for r in rows}):
+            data = {r["phase"]:num(r,k) for r in rows if r["variant"]==v}
+            ax.plot(range(4),[data[p]/(1000 if k=="client_p95_us" else 1) for p in stages],
+                    marker=".",lw=1.3,label=v)
+        if k=="client_p95_us":
+            ax.set_yscale("log")
+        ax.set_xticks(range(4),["Idle","Low 1","High","Low 2"])
+        ax.set_ylabel(label)
+    fig.legend(*axes[0].get_legend_handles_labels(),loc="upper center",ncol=5,fontsize=9)
+    fig.tight_layout(rect=(0,.06,1,.87))
+    save(fig,folder,"signal","Four lanes, eight hot reads. Idle is a separate trial. All policies probe every 50 ms. Medians of five runs.")
+
+
 def render(out):
     plt.rcParams.update({"font.size":8,"pdf.fonttype":42,"axes.spines.right":False,"axes.spines.top":False})
     folder = out/"figures"

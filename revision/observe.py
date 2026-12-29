@@ -61,8 +61,8 @@ class RevalidatedProfiler(ObservedProfiler):
 
 
 class ReplayClient(JKVClient):
-    safe_tag = "safe"
     """One outstanding RPC. A timeout invalidates the session, never retry a write."""
+    safe_tag = "safe"
     def __init__(self, timeout):
         super().__init__("tcp://10.10.1.1:54103", "tcp://10.10.1.1:54104")
         self.recv_socket.setsockopt(zmq.RCVTIMEO, timeout)

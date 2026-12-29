@@ -4,6 +4,23 @@ from checked import (inputs, registration, expected, repeated, chain, graph, cop
 from checked_report import savings
 
 
+def test_causal_depth():
+    from types import SimpleNamespace
+    from checked import DepthHistory,train,DEPTHS,SIZES,COMPUTE,STORAGE
+    h = DepthHistory()
+    assert h.predict(2) is None
+    m = SimpleNamespace(get_count=1,trigger_used=True,put_count=0)
+    for count in (99,*range(1,10)):
+        h.add(2,m,dict(storage_gets=count,storage_puts=0))
+    assert h.predict(2)==5 and h.predict(1) is None
+    assert expected(repeated,"x",2,{"x":"abc"},False)==(None,2,0)
+    rows = [dict(depth=d,size=b,side=v,us=d if v==COMPUTE else 2.5)
+            for d in DEPTHS for b in SIZES for v in (COMPUTE,STORAGE)]
+    f = train(rows)
+    assert f["d"]==3 and f["refit"]["storage_base_latency_us"]==2.5
+    assert f["floors"][2]==HIGH and f["floors"][3]==0
+
+
 def test_registration():
     def predicate(client):
         if client.get("x")[2]:

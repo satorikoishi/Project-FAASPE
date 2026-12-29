@@ -26,6 +26,11 @@ def launch(mode):
     with tarfile.open(fileobj=bundle, mode="w:gz") as archive:
         for name in ("redis_cloud.py", "redis_study.py", "test_redis.py"):
             archive.add(Path("revision")/name, arcname=name)
+        if mode=="mixed":
+            for name in ("ast_analyzer.py","arbiter.py","profiler.py"):
+                archive.add(Path("faaspe/lib")/name,arcname=name)
+            for name in ("redis_mixed.py","test_redis_mixed.py"):
+                archive.add(Path("revision")/name,arcname=name)
     for role, node in (("store",storage),("client",client)):
         ip = "10.10.1.2" if role=="store" else "10.10.1.1"
         cmd = (f"set -e; umask 077; hostname -I | grep -qw {ip}; mkdir -p projects; "
@@ -36,7 +41,7 @@ def launch(mode):
                     "sha256sum *.deb > output/packages.sha256; "
                     "for f in *.deb; do dpkg-deb -x \"$f\" root; done")
         else:
-            cmd += "set -o pipefail; ~/t01-env/bin/python -m pytest -q test_redis.py | tee output/tests.txt"
+            cmd += "set -o pipefail; ~/t01-env/bin/python -m pytest -q test_redis*.py | tee output/tests.txt"
         subprocess.run(ssh(node,cmd),input=bundle.getvalue(),check=True)
     token = (secrets.token_hex(24)+"\n").encode()
     with subprocess.Popen(ssh(storage,f"cd {base} && python3 -u redis_study.py serve"),
@@ -61,5 +66,5 @@ def launch(mode):
 
 if __name__=="__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--run",choices=("smoke","full"),required=True)
+    parser.add_argument("--run",choices=("smoke","full","mixed"),required=True)
     launch(parser.parse_args().run)

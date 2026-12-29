@@ -8,7 +8,8 @@ from collections import defaultdict
 from pathlib import Path
 from statistics import median,mean
 import numpy as np
-from checked import COMPUTE, STORAGE, FULL, NO_V, REUSE, DIRECT, FIXED, COST, GRAPH, JOINT, SIMPLE
+from checked import (COMPUTE, STORAGE, FULL, NO_V, REUSE, DIRECT, FIXED, COST, GRAPH,
+                     JOINT, SIMPLE, LEARN, REFIT, K_ONLY)
 from metrics23 import aggregate, diagnostics
 from report import paired, table
 
@@ -20,6 +21,11 @@ def index(root,design):
                 for i in range(design["reps"]) for v in vs}
     if len(entries)!=len(result) or set(result)!=expected:
         raise ValueError("incomplete or duplicate batch")
+    for (case,rep,v),e in result.items():
+        if (e["n"] != design["copy_n" if case=="copy" else "size"] or
+                e["seed"]!=design["seed_base"]+100*rep+list(design["cases"]).index(case) or
+                bool(e["outputs"])!=design.get("checksum",True)):
+            raise ValueError("wrong trace or verification mode")
     return result
 
 
@@ -65,7 +71,7 @@ def analyze(root,out):
     design = json.loads((root/"design.json").read_text())
     arms = index(root,design)
     out.mkdir()
-    metrics,diagnosis,phases,checks = [],[],[],[]
+    metrics,diagnosis,phases,checks,prefixes = [],[],[],[],[]
     for c,vs in design["cases"].items():
         for rep in range(design["reps"]):
             group = [arms[c,rep,v] for v in vs]
@@ -92,11 +98,23 @@ def analyze(root,out):
                 npl,accuracy = paired([r["exec_us"] for r in data[COMPUTE]],
                                       [r["exec_us"] for r in data[STORAGE]],[r["side"] for r in rows])
                 info = dict(case=c,rep=rep,variant=v)
+                for length in (1,5,20,100):
+                    if len(rows)>=length:
+                        prefix = rows[:length]
+                        charge = sum(r["client"] for r in prefix)
+                        prefixes.append(dict(info,calls=length,client_us=charge,
+                                             analysis_us=arms[c,rep,v]["analysis_us"],
+                                             storage=mean(r["side"]=="storage" for r in prefix),
+                                             exploring=mean(r["phase"]=="explore" for r in prefix)))
                 metrics.append(dict(info,wall_us=arms[c,rep,v]["wall_us"],npl=npl,accuracy=accuracy,
                                     error5=mean(x["error_5pct"] for x in rows),
                                     regret=sum(x["regret_us"] for x in rows),**stats(rows)))
-                if v in (FULL,NO_V,REUSE):
-                    for scope,part in (("all",rows),("window",[r for r in rows if r["window_updated"]])):
+                if v==DIRECT:
+                    # The reference compute path is cached and cannot price a bypass.
+                    metrics[-1].update(npl=None,accuracy=None,error5=None,regret=None)
+                if v in (FULL,NO_V,REUSE,REFIT):
+                    for scope,part in (("all",rows),("window",[r for r in rows if r["window_updated"]]),
+                                       ("no_miss",[r for r in rows if r.get("cache_misses")==0])):
                         for tol in (0,5):
                             if part:
                                 diagnosis.append(dict(info,scope=scope,**diagnostics(part,tol)))
@@ -111,11 +129,13 @@ def analyze(root,out):
     table(out/"savings.csv",individual)
     table(out/"savings_summary.csv",summary)
     for name,rows,keys in [("metrics",metrics,[]),("violations",diagnosis,["scope","tolerance_pct"]),
-                          ("cache",phases,["segment"])]:
+                          ("cache",phases,["segment"]),("prefix",prefixes,["calls"])]:
         table(out/(name+".csv"),rows)
         table(out/(name+"_summary.csv"),aggregate(rows,["case","variant"]+keys))
     check = dict(tag=design["tag"],mode=design["mode"],arms=len(arms),
-                 requests=sum(a["n"] for a in arms.values()),validated="inputs, visits, CRC, final values and versions, clocks")
+                 requests=sum(a["n"] for a in arms.values()),
+                 validated="inputs, visits, final values and versions, clocks",
+                 ordered_value_crc=design.get("checksum",True))
     (out/"verified.json").write_text(json.dumps(check,indent=2))
     print(check,flush=True)
     if design["mode"]!="smoke":
@@ -129,18 +149,20 @@ def plot(summary,out):
     cases = list(dict.fromkeys(r["case"] for r in summary))
     fig,axes = plt.subplots(1,2,figsize=(10,4.5),sharey=True)
     for ax,b in zip(axes,(FULL,FIXED)):
-        for j,v in enumerate([REUSE,JOINT,SIMPLE,COST,GRAPH]):
+        included = [v for v in (REUSE,JOINT,SIMPLE,COST,GRAPH,K_ONLY,REFIT,LEARN)
+                    if any(r["variant"]==v for r in summary)]
+        for j,v in enumerate(included):
             sub = [r for r in summary if r["baseline"]==b and r["variant"]==v]
             xs = np.array([r["client_sum"] for r in sub])
-            ys = [cases.index(r["case"])+.14*(j-2) for r in sub]
+            ys = [cases.index(r["case"])+.12*(j-(len(included)-1)/2) for r in sub]
             ax.errorbar(xs,ys,xerr=[xs-[r["lo"] for r in sub],[r["hi"] for r in sub]-xs],
                         fmt="o",capsize=2,ms=4,label=v)
         ax.axvline(0,ls=":",color=".3")
         ax.set_yticks(range(len(cases)),cases)
         ax.set_title("Relative to "+b)
         ax.set_xlabel("Client time saved (%)")
-    fig.legend(*axes[0].get_legend_handles_labels(),loc="lower center",ncol=5)
-    fig.tight_layout(rect=(0,.1,1,1))
+    fig.legend(*axes[0].get_legend_handles_labels(),loc="lower center",ncol=4)
+    fig.tight_layout(rect=(0,.14,1,1))
     for ext in ("pdf","png"):
         fig.savefig(out/("savings."+ext),dpi=170)
     plt.close(fig)

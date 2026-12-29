@@ -45,7 +45,7 @@ def run(mode, compact, delta):
             remote(f"{PY} -m pytest -q faaspe/tests/test_profiling_meta.py revision/test_*.py | tee output/tests.txt")
         for case in ("equal","slow-storage","slow-compute"):
             local, storage = HOSTS[case]
-            if mode == "contention" and case != "equal":
+            if mode in ("contention","signal","gate") and case != "equal":
                 continue
             command = f"cd {base} && T4_RUN=1 python3 -u revision/worker4.py {storage}"
             with subprocess.Popen(ssh(store, command), stdin=subprocess.PIPE, stdout=subprocess.PIPE) as p:
@@ -106,7 +106,7 @@ def analyze(tag, events, compact):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     task = parser.add_mutually_exclusive_group()
-    task.add_argument("--run", choices=["preflight", "pilot", "smoke", "contention", "heterogeneous", "full", "feedback"])
+    task.add_argument("--run", choices=["preflight", "pilot", "smoke", "contention", "heterogeneous", "full", "feedback", "signal", "gate"])
     task.add_argument("--analyze",metavar="T4_ID")
     parser.add_argument("--events",action="store_true",help="With --analyze export events.csv.gz on node 0")
     parser.add_argument("--keep-raw-remote", action="store_true")

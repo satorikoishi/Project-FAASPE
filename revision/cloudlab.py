@@ -94,7 +94,8 @@ def launch(args):
         host, role = item
         cmd = (f"set -e; umask 077; mkdir -p projects; mkdir {remote}; cd {remote}; "
                f"tar xzf -; sed -i 's/\\r$//' revision/setup.sh; bash revision/setup.sh {role} "
-               + ("checked" if checked else "t23" if study else ""))
+               + ("t23" if args.run=="checked-lean" and role=="jkv_server"
+                  else "checked" if checked else "t23" if study else ""))
         subprocess.run(ssh(host, cmd), input=archive, check=True)
 
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
@@ -145,8 +146,9 @@ def launch(args):
 def reanalyze(tag, compact):
     """Upload only analysis and tests. Never restart the cluster or change a raw log."""
     from param_parser import read_nodes
-    if not re.fullmatch(r"t23-[0-9a-f]{12}", tag):
+    if not re.fullmatch(r"(?:t23|checked)-[0-9a-f]{12}", tag):
         raise ValueError("expected a CloudLab study id")
+    checked = tag.startswith("checked-")
     client = read_nodes()[0].conn_addr()
     remote = "projects/" + tag
     dest = "analysis-" + uuid.uuid4().hex[:8]
@@ -154,15 +156,21 @@ def reanalyze(tag, compact):
     out.mkdir(parents=True)
     data = io.BytesIO()
     with tarfile.open(fileobj=data, mode="w:gz") as tar:
-        for name in ("analysis23.py", "metrics23.py", "plot23.py", "plot_refined.py",
-                     "refined.py", "test_metrics23.py"):
+        modules = (("checked.py","checked_report.py","test_checked.py") if checked else
+                   ("analysis23.py", "metrics23.py", "plot23.py", "plot_refined.py",
+                    "refined.py", "test_metrics23.py"))
+        for name in modules:
             tar.add(Path("revision") / name, arcname=name)
     py = "~/t01-env/bin/python"
-    cmd = (f"set -eo pipefail; cd {remote}; test -s output/arms.csv; mkdir {dest}; "
+    verify = ("test -s output/arms.jsonl; (cd output && sha256sum --quiet -c derived/raw.sha256)"
+              if checked else "test -s output/arms.csv")
+    test,report = (("test_checked.py","checked_report.py") if checked else
+                   ("test_metrics23.py","analysis23.py"))
+    cmd = (f"set -eo pipefail; cd {remote}; {verify}; mkdir {dest}; "
            f"tar xzf - -C {dest}; export PYTHONPATH=$PWD/{dest}:$PWD/revision; "
            f"{py} -m pytest -q faaspe/tests/test_profiling_meta.py revision/test_t01.py "
-           f"revision/test_t23.py {dest}/test_metrics23.py | tee {dest}/tests.txt; "
-           f"{py} {dest}/analysis23.py output {dest}/derived; "
+           f"revision/test_t23.py {dest}/{test} | tee {dest}/tests.txt; "
+           f"{py} {dest}/{report} output {dest}/derived; "
            f"cd {dest}; sha256sum *.py > analysis.sha256")
     print(tag, dest, flush=True)
     subprocess.run(ssh(client, cmd), input=data.getvalue(), check=True)
@@ -182,8 +190,8 @@ if __name__ == "__main__":
     task = parser.add_mutually_exclusive_group()
     task.add_argument("--run", choices=["smoke", "full", "audit", "t23-smoke", "t23-matrix", "t23-full",
                                         "t23-profiler", "t23-holdout", "t23-confirm", "t23-cache",
-                                        "checked-smoke", "checked-main", "checked-long"])
-    task.add_argument("--analyze", metavar="T23_ID")
+                                        "checked-smoke", "checked-main", "checked-long", "checked-lean","checked-learn"])
+    task.add_argument("--analyze", metavar="STUDY_ID")
     args = parser.parse_args()
     check()
     if args.run:

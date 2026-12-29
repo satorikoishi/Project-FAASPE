@@ -51,6 +51,41 @@ def test_heartbeat_off_and_real_only():
         list(load_run(dict(a,real_func=False),[]))
 
 
+def test_blind_and_gated_signal():
+    from study4 import BLIND, GATE, LOCAL_ONLY, PING_ONLY, PAIR
+    hb = monitor()
+    hb._record_sample(0,300,True)
+    hb._record_sample(0,500,True)
+    lanes = [Lane(None,v,hb,(100,100)) for v in (FULL,BLIND,GATE)]
+    assert [x.load_signal() for x in lanes] == [200.,0.,200.]
+    lanes[-1].slow = (hb.sample_count(),900.)
+    local = Lane(None,LOCAL_ONLY,hb,(100,100))
+    probe = Lane(None,PING_ONLY,hb,(100,100))
+    pair = Lane(None,PAIR,hb,(100,100))
+    assert pair.load_signal()==0.
+    hb.previous_load_us = 120.
+    assert pair.load_signal()==120.
+    assert local.load_signal()==0. and probe.load_signal()==200.
+    local.slow = probe.slow = lanes[-1].slow
+    assert local.load_signal()==900. and probe.load_signal()==200.
+    assert lanes[-1].load_signal()==900.
+    hb._record_sample(0,310,True)
+    assert lanes[-1].load_signal()==10.
+    a = dict(real_func=True,sent=0,variant=BLIND,case="deep-signal",start=0,stop=100,period_ns=10)
+    with pytest.raises(ValueError,match="schedule"):
+        list(load_run(a,[]))
+
+
+def test_signal_pairing():
+    from report4 import signal_effects
+    values = [dict(rep=0,phase="high",variant=v,throughput=100,client_p95_us=60,client_p99_us=None)
+              for v in ("FaaSPE-Blind","FaaSPE","Arbiter-Only","Compute-Side","Depth+Size")]
+    values[1].update(throughput=120,client_p95_us=45)
+    row = next(r for r in signal_effects(values) if r["variant"]=="FaaSPE" and r["baseline"]=="FaaSPE-Blind")
+    assert row["goodput_gain_pct"]==pytest.approx(20) and row["p95_saved_pct"]==25
+    assert row["p99_saved_pct"] is None
+
+
 def test_reordered_response():
     class MockSocket:
         def __init__(self):

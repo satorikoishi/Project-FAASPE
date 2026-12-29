@@ -101,6 +101,9 @@ def study(mode,token):
             checked(call(b"SET",b"src%d"%i,v),b"OK")
         for i in range(1000):
             checked(call(b"SET",key(i),key(i+1)),b"OK")
+        if mode=="mixed":
+            import redis_mixed
+            return redis_mixed.run(call,scripts[1])
         raw, summaries = [], []
         for rep in range(5 if mode=="full" else 1):
             for depth in [0,1,4,8,16]:

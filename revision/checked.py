@@ -9,7 +9,7 @@ import random
 import sys
 import textwrap
 import zlib
-from collections import defaultdict
+from collections import defaultdict, deque
 from contextlib import contextmanager
 from multiprocessing import Process, Pipe
 from statistics import median
@@ -27,8 +27,9 @@ from report import table
 
 HIT, SIMPLE, FIXED, COST, GRAPH = "Hit", "Hit+Size", "Hit+Depth+Size", "CacheCost", "CacheFanout"
 K_ONLY = "K-Only"
+REFIT, LEARN, EARLY = "FaaSPE-Refit", "LearnedAD", "Early"
 SENSITIVITY = {"Hit+Depth4+Size":4, "Hit+Depth6+Size":6}
-LOCAL = (HIT,SIMPLE,FIXED,COST,GRAPH,*SENSITIVITY)
+LOCAL = (HIT,SIMPLE,FIXED,COST,GRAPH,EARLY,LEARN,*SENSITIVITY)
 BASE = (COMPUTE,STORAGE,JOINT,FULL,NO_V,REUSE,HIT,SIMPLE,FIXED,COST)
 # No thresholds are fit on evaluation traces.
 DEPTHS = (1,2,3,4,5,6,7,8,16)
@@ -38,9 +39,11 @@ RAW = OUT/"raw"
 
 
 class Client(StudyClient):
+    checksum = True
+
     def _send_request(self, req):
         res = super()._send_request(req)
-        if self.active:
+        if self.active and self.checksum:
             if res.resptype == Response.GET:
                 self.crc = update(self.crc, res.payload.value)
             elif res.resptype == Response.FUNC:
@@ -104,7 +107,7 @@ def registration(fn):
                 unsupported=result.unsupported, analysis_us=(clock()-start)/1000)
 
 
-def expected(fn,key,arg,data):
+def expected(fn,key,arg,data,checksum=True):
     if fn == graph:
         values = [data[key]]
         if arg==2:
@@ -116,6 +119,8 @@ def expected(fn,key,arg,data):
             values.append(key)
     else:
         values = [data[key]]*(1 if fn == copy else arg)
+    if not checksum:
+        return None,len(values),int(fn==copy)
     crc = 0
     for value in values:
         crc = update(crc,value)
@@ -203,7 +208,11 @@ def train(rows):
     for d in DEPTHS:
         candidates = (0,) + tuple(b+1 for b in SIZES[:-1]) + (HIGH,)
         floors[d] = min(candidates,key=lambda t:sum(loss(d,b,b>=t) for b in SIZES))
-    return dict(d=d0,unknown="native",floors=floors)
+    refit = dict(linear_start_depth=MODEL["linear_start_depth"],
+                 small_depth_cache_latency_us={d:loss(d,1024,False) for d in (1,2,3)},
+                 storage_base_latency_us=median(loss(d,1024,True) for d in DEPTHS),
+                 cache_object_size_latency_us=[dict(max_bytes=b,latency_us=loss(1,b,False)) for b in SIZES])
+    return dict(d=d0,unknown="native",floors=floors,refit=refit)
 
 
 def calibration(client,samples):
@@ -225,7 +234,7 @@ def calibration(client,samples):
             ok = repeated(client,key,d) if v==COMPUTE else client.func("T1",f"{key} {d}")
             us = (clock()-t)/1000
             client.active = False
-            if not ok or client.crc!=expected(repeated,"key",d,{"key":data[b]})[0]:
+            if not ok or (client.checksum and client.crc!=expected(repeated,"key",d,{"key":data[b]})[0]):
                 raise ValueError("training semantics")
             if i>=0:
                 rows.append(dict(depth=d,size=b,side=v,us=us,rep=i))
@@ -244,13 +253,28 @@ def rule(v,depth,k,frozen):
     elif v == FIXED or v in SENSITIVITY:
         cut = SENSITIVITY.get(v,frozen["d"])
         threshold = 0 if depth is not None and depth>=cut else CONFIG["trigger_bytes"]
-    elif v in (COST,GRAPH):
+    elif v in (COST,GRAPH,EARLY,LEARN):
         threshold = frozen["floors"].get(depth,CONFIG["trigger_bytes"])
         if v == GRAPH and depth is None and k==2:
             fanout = frozen["d"]
     elif v != HIT:
         raise ValueError(v)
     return f"route {threshold} {fanout}"
+
+
+class DepthHistory:
+    """Per-function history for the two-valued input of unsupported functions."""
+    def __init__(self):
+        self.counts = defaultdict(lambda:deque(maxlen=9))
+
+    def predict(self,arg):
+        samples = self.counts.get(arg)
+        return median(samples) if samples else None
+
+    def add(self,arg,meta,stats):
+        visits = meta.get_count-int(meta.trigger_used)+stats["storage_gets"]
+        visits += meta.put_count+stats["storage_puts"]
+        self.counts[arg].append(visits)
 
 
 def arm(client,case,spec,variant,rep,seed,serial,frozen):
@@ -268,9 +292,12 @@ def arm(client,case,spec,variant,rep,seed,serial,frozen):
     client.direct = variant==DIRECT
     reg = registration(fn)
     profile = {"f":{"rpn":reg["rpn"]}} if reg["rpn"] else {"unused":{"rpn":"1"}}
-    arb = Arbiter(profiles=profile,latency_model=PlacementLatencyModel.from_dict(MODEL))
+    model = frozen["refit"] if variant==REFIT else MODEL
+    arb = Arbiter(profiles=profile,latency_model=PlacementLatencyModel.from_dict(model))
+    history = DepthHistory() if variant==LEARN and not reg["rpn"] else None
+    base = FULL if variant==REFIT else variant
     local = variant in LOCAL
-    policy = None if local or variant==K_ONLY else make_policy(variant,CONFIG,frozen)
+    policy = None if local or variant==K_ONLY else make_policy(base,CONFIG,frozen)
     mon = StorageHeartbeatMonitor("","",enabled=True,manual=True)
     mon.attach_client(client)
     name = f"{case}-{rep}-{variant}"
@@ -288,16 +315,19 @@ def arm(client,case,spec,variant,rep,seed,serial,frozen):
             start = clock()
             key = prefix+item
             params = {"k" if fn==graph else "depth":arg,"storage_load_us":mon.latest_load_us()}
-            client.crc = 0
-            meta = client.begin(arg,local or variant in TRIGGER)
+            client.crc = 0 if client.checksum else None
+            meta = client.begin(arg,local or base in TRIGGER)
             if variant==K_ONLY:
                 # Strong input-only graph control. No neighbor inspection or redirect.
                 side = "func" if arg==2 else "native"
                 depth = None
             elif local:
                 depth = None if variant in (HIT,SIMPLE) else arb.access_depth("f",params)
+                if history is not None:
+                    depth = history.predict(arg)
                 client.safe_tag = rule(variant,depth,arg,frozen)
-                side = "native"
+                side = ("func" if variant in (EARLY,LEARN) and depth is not None
+                        and depth>=frozen["d"] else "native")
             else:
                 client.safe_tag = "safe"
                 plan = policy.choose("f",params,arb)
@@ -310,10 +340,12 @@ def arm(client,case,spec,variant,rep,seed,serial,frozen):
             elapsed = (end-op)/1000
             if policy is not None:
                 policy.record("f",final,elapsed,plan,params,meta,arb)
+            if history is not None:
+                history.add(arg,meta,client.stats)
             done = clock()
             pipe.send((ok,client.crc))
             received,rtt = pipe.recv()
-            crc,gets,puts = expected(fn,item,arg,data)
+            crc,gets,puts = expected(fn,item,arg,data,client.checksum)
             actual = (meta.get_count-int(meta.trigger_used)+client.stats["storage_gets"],
                       meta.put_count+client.stats["storage_puts"])
             if received!=(True,crc) or actual!=(gets,puts):
@@ -323,18 +355,19 @@ def arm(client,case,spec,variant,rep,seed,serial,frozen):
                 raise ValueError("forced side changed")
             if variant==DIRECT and (meta.cache_hits or meta.cache_misses!=gets):
                 raise ValueError("direct bypass")
-            if local and item not in hot and not meta.trigger_used:
+            if local and item not in hot and side=="native" and not meta.trigger_used:
                 raise ValueError("cache miss failed to route")
             if fn==repeated and variant==COMPUTE and meta.cache_misses!=int(item not in hot):
                 raise ValueError("incorrect cache state")
             row = dict(i=i,key=item,arg=arg,crc=crc,gets=gets,puts=puts,side=SIDE[final],
                        initial=SIDE[side],redirect=bool(meta.trigger_used),hot=item in hot,
+                       cache_hits=meta.cache_hits,cache_misses=meta.cache_misses,
                        ad=depth if policy is None else plan.access_depth,load_us=params["storage_load_us"],
                        controller=(done-start)/1000,exec_us=elapsed,client=rtt,
                        decision=(op-start)/1000,update=(done-end)/1000,
                        rounds=client.stats["serial_rounds"],wire=client.stats["request_bytes"]+client.stats["response_bytes"],
                        phase="normal" if policy is None else plan.reason)
-            if variant in FEEDBACK:
+            if base in FEEDBACK:
                 row.update(policy.details("f",plan,elapsed))
             rows.append(row)
         wall = (clock()-start_wall)/1000
@@ -354,16 +387,21 @@ def arm(client,case,spec,variant,rep,seed,serial,frozen):
             print(json.dumps(r,separators=(",",":")),file=out)
     return dict(name=name,case=case,variant=variant,rep=rep,seed=seed,n=len(trace),
                 wall_us=wall,trace=digest(trace),snapshot=digest([data,sorted(hot)]),final=digest(state),
-                outputs=digest([r["crc"] for r in rows]),**reg)
+                outputs=digest([r["crc"] for r in rows]) if client.checksum else None,**reg)
 
 
 def design(mode):
+    if mode=="learn":
+        return ["switch","mixed","sizes","graph","chain","copy"],5,400
     if mode=="long":
         return ["mixed","switch","chain","graph","sizes"],5,1000
     return ["switch","mixed","sizes","graph","chain","copy"],*( (2,12) if mode=="smoke" else (6,240) )
 
 
 def variants(case,mode="main"):
+    if mode in ("lean","learn"):
+        return [COMPUTE,STORAGE,JOINT,FULL,REFIT,NO_V,REUSE,FIXED,COST,LEARN,
+                *([GRAPH,K_ONLY,EARLY] if case=="graph" else [])]
     if mode=="long":
         return [COMPUTE,STORAGE,JOINT,FULL,NO_V,REUSE,FIXED,COST,
                 *([GRAPH,K_ONLY] if case=="graph" else SENSITIVITY)]
@@ -375,12 +413,13 @@ def run(mode,tag):
         raise SystemExit("use cloudlab.py")
     cases,reps,n = design(mode)
     RAW.mkdir()
-    base = {"smoke":5100,"main":31000,"long":77000}[mode]
+    base = {"smoke":5100,"main":31000,"long":77000,"lean":31000,"learn":93000}[mode]
     (OUT/"design.json").write_text(json.dumps(dict(mode=mode,tag=tag,seed_base=base,reps=reps,
         size=n,copy_n=4 if mode=="smoke" else 20,prewarm=0,model=MODEL,config=CONFIG,
         cases={c:variants(c,mode) for c in cases},clock="us, requester pipe, per-call ready barrier",
-        injected_us=0,heartbeat_every=50),indent=2))
+        injected_us=0,heartbeat_every=50,checksum=mode!="lean"),indent=2))
     with session(tag,CONFIG,"checked",client_type=Client,trigger=True) as client:
+        client.checksum = mode!="lean"
         frozen = calibration(client,2 if mode=="smoke" else 11)
         print("frozen",frozen,flush=True)
         serial = 0

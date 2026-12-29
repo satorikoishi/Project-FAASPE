@@ -22,6 +22,11 @@ from report import table
 
 CFG = json.loads((ROOT/"revision/t4.json").read_text())
 NO_HB = "FaaSPE-NoHeartbeat"
+BLIND = "FaaSPE-Blind"
+GATE = "Arbiter-Gate"
+PING_ONLY = "Arbiter-Ping"
+PAIR = "Arbiter-2Ping"
+LOCAL_ONLY = "Arbiter-Local"
 N = 1_000_000_000
 RAW = OUT/"raw"
 SEED = CFG["seed"]
@@ -59,7 +64,10 @@ class Lane:
     """A closed-loop lane owns a single FaaSPE instance and its sequential profile."""
     def __init__(self, bus, variant, monitor, quotas, correction=None):
         self.bus, self.variant, self.monitor, self.quotas = bus, variant, monitor, quotas
-        base = FULL if variant == NO_HB or variant in ADJUSTED else variant
+        base = FULL if variant in (NO_HB,BLIND) or variant in ADJUSTED else variant
+        if variant in (GATE,LOCAL_ONLY,PING_ONLY,PAIR):
+            base = ARBITER
+            self.slow = (-1,0.)
         if variant == CPU_POLICY:
             base = COMBINED
         if variant == MODEL_DELTA:
@@ -77,9 +85,22 @@ class Lane:
         if variant in ADJUSTED or variant == CPU_POLICY:
             self.arb = CostModel(self.arb, correction or {})
 
+    def load_signal(self):
+        load = self.monitor.latest_load_us() if self.feedback else 0.
+        if self.variant == BLIND:
+            return 0.
+        if self.variant == PAIR:
+            return min(self.monitor.latest_load_us(),self.monitor.previous_load_us)
+        if self.variant in (GATE,PING_ONLY):
+            load = self.monitor.latest_load_us()
+        if self.variant in (GATE,LOCAL_ONLY):
+            if self.slow[0] == self.monitor.sample_count():
+                load = max(load,self.slow[1])
+        return load
+
     async def invoke(self, i, key, depth, size, loops=0, seed=SEED):
         start = now()
-        load = self.monitor.latest_load_us() if self.feedback else 0.
+        load = self.load_signal()
         params = {"depth": depth, "storage_load_us": load, "loops": loops}
         plan = self.policy.choose("t4", params, self.arb)
         meta = InvocationAccessMeta()
@@ -130,6 +151,11 @@ class Lane:
             if loops:
                 row.update(cpu_fields(fields, loops, seed, percent))
             elapsed = (end-op)/1000
+            if self.variant in (GATE,LOCAL_ONLY) and side == "func":
+                # Lane-local excess expires with the next successful heartbeat.
+                base = self.arb.latency_model.storage_latency_us()
+                if elapsed > 2*base:
+                    self.slow = (self.monitor.sample_count(),elapsed-base)
             self.policy.record("t4", side, elapsed, plan, params, meta, self.arb)
             if hasattr(self.policy, "action"):
                 row["feedback_action"] = self.policy.action
@@ -144,7 +170,9 @@ class Lane:
 
 
 def monitor():
-    return StorageHeartbeatMonitor("", "", manual=True, enabled=True, interval_ms=CFG["heartbeat_ms"])
+    mon = StorageHeartbeatMonitor("", "", manual=True, enabled=True, interval_ms=CFG["heartbeat_ms"])
+    mon.previous_load_us = 0.
+    return mon
 
 
 async def ping(bus, mon, index):
@@ -152,6 +180,7 @@ async def ping(bus, mon, index):
     try:
         r = await bus.call(Request.PING, f"HEARTBEAT:{index}", "0", index, "hb")
         stop = now()
+        mon.previous_load_us = mon.latest_load_us()
         mon._record_sample(0, (stop-start)/1000, True)
         return dict(channel="hb", start=start, end=stop, error="", **timing(r))
     except (asyncio.TimeoutError, RuntimeError) as e:
@@ -248,9 +277,9 @@ async def main(mode, tag, group, local, storage, correction="off"):
         try:
             if (await ping(bus, monitor(), 0))["error"] or cache.poll() is not None:
                 raise RuntimeError("T4 unavailable")
-            if mode != "contention":
+            if mode not in ("contention","signal","gate"):
                 await heterogeneous(bus, mode, group, quotas, correction=="delta")
-            if group == "equal" and mode in ("contention", "smoke", "full", "feedback"):
+            if group == "equal" and mode in ("contention", "smoke", "full", "feedback", "signal", "gate"):
                 from contention4 import run
                 await run(bus, mode)
         finally:
