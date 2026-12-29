@@ -2,7 +2,8 @@
 #include "util/config.hpp"
 
 #include <chrono>
-#ifdef FAASPE_T4
+#if defined(FAASPE_T4) || defined(FAASPE_CHECKED)
+#include <algorithm>
 #include <sstream>
 #endif
 
@@ -132,6 +133,30 @@ void CacheServer::ProcessUserRequest(const Request& req) {
             }
 #endif
             auto it = cache_.find(req.key());
+#ifdef FAASPE_CHECKED
+            // Only the isolated read-before-side-effect replay grants this capability.
+            // All local rules inspect exactly the same first GET. No second RPC.
+            if (req.has_payload() && req.payload().value().rfind("route ", 0) == 0 &&
+                req.client_id() == "1" && req.key().rfind("1:t01-", 0) == 0 &&
+                ConfUtil::object_size_trigger_enabled()) {
+                std::istringstream in(req.payload().value().substr(6));
+                int64_t minimum, fanout;
+                std::string extra;
+                if ((in >> minimum >> fanout) && !(in >> extra) && minimum >= 0 && fanout >= 0) {
+                    bool dispatch = it == cache_.end();
+                    if (!dispatch) {
+                        const auto& value = get_value(it->second);
+                        dispatch = static_cast<int64_t>(value.size()) >= minimum;
+                        if (fanout && !dispatch && !value.empty()) {
+                            // Projected adjacency lists use one ASCII space between neighbors.
+                            dispatch = 2 + std::count(value.begin(), value.end(), ' ') >= fanout;
+                        }
+                    }
+                    if (dispatch && kv_client_.func_async("T1", req.key() + " " +
+                            std::to_string(req.payload().version()), req.client_id())) break;
+                }
+            }
+#endif
             if (it != cache_.end()) {
                 // Cache hit: respond directly with the value from cache
                 spdlog::debug("Cache hit for key: {}, version {}", req.key(), get_version(it->second));

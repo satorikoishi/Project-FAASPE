@@ -2,6 +2,9 @@
 // Only for the two-node L0 replay build. Request and reply share the inline thread.
 #include "abskvs.h"
 #include <chrono>
+#ifdef FAASPE_CHECKED
+#include <zlib.h>
+#endif
 #ifdef FAASPE_T4
 #include "t4_cpu.hpp"
 #endif
@@ -11,6 +14,9 @@
 
 namespace replay {
 struct Stats {
+#ifdef FAASPE_CHECKED
+    uint32_t crc = 0;
+#endif
     uint64_t gets = 0, puts = 0, bytes = 0, elapsed_ns = 0;
 #ifdef FAASPE_T4
     std::string work;
@@ -46,6 +52,11 @@ inline bool run(AbstractKVStore& store, const std::string& params, const std::st
     bool found = false;
     auto read = [&](const std::string& k) {
         auto value = store.get(k, found);
+#ifdef FAASPE_CHECKED
+        // Include a delimiter for every visited value, including empty adjacency lists.
+        stats.crc = crc32(stats.crc, reinterpret_cast<const Bytef*>(value.first.c_str()),
+                          value.first.size() + 1);
+#endif
         ++stats.gets;
         stats.bytes += value.first.size();
         return value;

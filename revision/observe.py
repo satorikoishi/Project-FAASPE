@@ -61,6 +61,7 @@ class RevalidatedProfiler(ObservedProfiler):
 
 
 class ReplayClient(JKVClient):
+    safe_tag = "safe"
     """One outstanding RPC. A timeout invalidates the session, never retry a write."""
     def __init__(self, timeout):
         super().__init__("tcp://10.10.1.1:54103", "tcp://10.10.1.1:54104")
@@ -88,7 +89,7 @@ class ReplayClient(JKVClient):
         if not self.active or req.reqtype == Request.PING:
             return super()._send_request(req)
         if req.reqtype == Request.GET and self.safe:
-            req.payload.value = "safe"
+            req.payload.value = self.safe_tag
             req.payload.version = self.argument
         authorized = self.safe
         self.side_effect()  # never redirect a later GET or a read following a PUT

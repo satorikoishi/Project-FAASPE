@@ -82,7 +82,8 @@ def launch(args):
     if client == store:
         raise ValueError("two distinct CloudLab nodes required")
     study = args.run.startswith("t23-")
-    tag = ("t23-" if study else "t01-") + uuid.uuid4().hex[:12]
+    checked = args.run.startswith("checked-")
+    tag = ("checked-" if checked else "t23-" if study else "t01-") + uuid.uuid4().hex[:12]
     remote = "projects/" + tag
     out = Path("revision/runs") / tag
     out.mkdir(parents=True)
@@ -93,7 +94,7 @@ def launch(args):
         host, role = item
         cmd = (f"set -e; umask 077; mkdir -p projects; mkdir {remote}; cd {remote}; "
                f"tar xzf -; sed -i 's/\\r$//' revision/setup.sh; bash revision/setup.sh {role} "
-               + ("t23" if study else ""))
+               + ("checked" if checked else "t23" if study else ""))
         subprocess.run(ssh(host, cmd), input=archive, check=True)
 
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
@@ -117,12 +118,18 @@ def launch(args):
                        "revision/test_metrics23.py revision/test_refined.py "
                        f"| tee output/tests.txt && {py} -u revision/study.py {args.run[4:]} {tag} "
                        f"&& {py} revision/analysis23.py output output/derived")
+            if checked:
+                py = "~/t01-env/bin/python"
+                cmd = (f"cd {remote} && set -eo pipefail && {py} -m pytest -q "
+                       "faaspe/tests/test_profiling_meta.py revision/test_*.py | tee output/tests.txt && "
+                       f"{py} -u revision/checked.py {args.run[8:]} {tag} && "
+                       f"{py} revision/checked_report.py output output/derived")
             subprocess.run(ssh(client, cmd), check=True)
         finally:
             proc.stdin.close()
             status = proc.wait(timeout=30)
             files = "output"
-            if study and args.keep_raw_remote:
+            if (checked or study) and args.keep_raw_remote:
                 files = "--exclude=output/raw --exclude=output/derived/requests.csv.gz output"
             with (out / "output.tar.gz").open("xb") as f:
                 subprocess.run(ssh(client, f"cd {remote} && tar czf - {files}"), stdout=f, check=True)
@@ -174,7 +181,8 @@ if __name__ == "__main__":
                         help="For large T23 batches retrieve summaries, retaining raw logs on node 0")
     task = parser.add_mutually_exclusive_group()
     task.add_argument("--run", choices=["smoke", "full", "audit", "t23-smoke", "t23-matrix", "t23-full",
-                                        "t23-profiler", "t23-holdout", "t23-confirm", "t23-cache"])
+                                        "t23-profiler", "t23-holdout", "t23-confirm", "t23-cache",
+                                        "checked-smoke", "checked-main", "checked-long"])
     task.add_argument("--analyze", metavar="T23_ID")
     args = parser.parse_args()
     check()

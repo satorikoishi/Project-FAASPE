@@ -21,6 +21,10 @@ if [ "${2:-}" = t4 ]; then
   g++ -O3 -shared -fPIC src/store/t4_work.cpp -o t4_work.so
 fi
 if [ "${2:-}" = t23 ]; then flags="$flags -DFAASPE_T23"; fi
+if [ "${2:-}" = checked ]; then
+  flags="$flags -DFAASPE_T23 -DFAASPE_CHECKED"
+  printf '\ntarget_link_libraries(jkv_server z)\n' >> CMakeLists.txt
+fi
 cmake -B build -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_FLAGS=$flags" > build.log
 cmake --build build --target "$1" -j4 >> build.log
 tail -1 build.log

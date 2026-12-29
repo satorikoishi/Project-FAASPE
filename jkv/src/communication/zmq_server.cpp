@@ -236,6 +236,9 @@ void ZMQServer::ProcessFunc(const Request& request) {
         zmqutil::build_response(func_response, Response::FUNC, key, std::nullopt, ret, client_id);
 #ifdef FAASPE_T1
         if (key == "T1" && ret) func_response.mutable_payload()->set_value(replay::stats.encode());
+#ifdef FAASPE_CHECKED
+        if (key == "T1" && ret) func_response.mutable_payload()->set_version(replay::stats.crc);
+#endif
 #endif
         SendResponse(func_response);
     };
