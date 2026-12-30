@@ -1,0 +1,12 @@
+{
+  "tag": "offload-3eaa3d4b9f1f",
+  "arms": 310,
+  "requests": 317440,
+  "errors": 0,
+  "compute_calls": 80085,
+  "peak": 64,
+  "x_updates": 969,
+  "r_updates": 8790,
+  "pushes": 1841,
+  "checked": "terminal key, CPU checksum, pushback predicate, final values and versions"
+}

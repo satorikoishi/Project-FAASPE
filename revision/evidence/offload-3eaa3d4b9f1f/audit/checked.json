@@ -1,0 +1,8 @@
+{
+  "tag": "offload-3eaa3d4b9f1f",
+  "arms": 310,
+  "requests": 317440,
+  "pushes": 1841,
+  "wall_boundaries": true,
+  "validated": "raw hashes, matched trace, CPU, terminal key, route, pushback, percentiles, overlap, feedback and summaries"
+}

@@ -1,5 +1,7 @@
 # T0 / T1 实现与证据审计
 
+下文审计历史实现与旧图。新增的 [Pocket、Cloudburst 部署与 Kayak、ASFP 策略实验](external-baselines.md)有独立批次和原始记录，不能用来填补旧图缺失的观测。
+
 基线 `c21923272585fa4b01438a05fceafaa2eb2b5339`。核对任务书、当前仓库、`docs/revision-gap-audit.md` 指向的同级目录 `../Paper-prototype/FaaSPE/`（下文 P）和 P/scripts/draw.py 指向的 `../data-archive/NDPFaaS/`（下文 A）。P/paper.aux 将 ev_data_size、ev_real_app_light、ev_ablation_top、placement_quality 分别编号为 4、6a、8、V。论文目录只读。本地只做静态检查与 SSH 编排。原始 CSV、节点清单、默认构建与原策略均保留。
 
 ## 一、Fig. 6a 的四个标签（R3 主 1、2）

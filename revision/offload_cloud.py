@@ -10,7 +10,25 @@ from cloudlab import bundle, ssh
 from param_parser import read_nodes
 
 
-def run(mode):
+def run_id(tag):
+    if not re.fullmatch("offload-[a-f0-9]{12}",tag):
+        raise argparse.ArgumentTypeError("invalid offload run ID")
+    return tag
+
+
+def download(client,tag,local,compact,require_complete=False):
+    # Each recovery writes to a fresh directory, even after an interrupted SSH transfer.
+    check = "test -s output/verified.json && " if require_complete else ""
+    omit = "--exclude=output/raw " if compact else ""
+    cmd = f"cd projects/{run_id(tag)} && {check}tar czf - {omit}output"
+    with (local/"output.tar.gz").open("xb") as stream:
+        subprocess.run(ssh(client,cmd),stdout=stream,check=True)
+    with tarfile.open(local/"output.tar.gz") as data:
+        data.extractall(local,filter="data")
+    print(local,flush=True)
+
+
+def run(mode,compact):
     client,store = [n.conn_addr() for n in read_nodes()]
     if client==store:
         raise ValueError("two distinct nodes required")
@@ -43,11 +61,7 @@ def run(mode):
                 if server.wait(timeout=20):
                     raise RuntimeError("J-KV or SSH exited with error")
     finally:
-        with (local/"output.tar.gz").open("xb") as stream:
-            subprocess.run(ssh(client,f"cd {remote} && tar czf - output"),stdout=stream,check=True)
-        with tarfile.open(local/"output.tar.gz") as data:
-            data.extractall(local,filter="data")
-    print(local,flush=True)
+        download(client,tag,local,compact)
 
 
 def verify(tag):
@@ -72,9 +86,19 @@ if __name__=="__main__":
     parser = argparse.ArgumentParser()
     task = parser.add_mutually_exclusive_group(required=True)
     task.add_argument("--run",choices=("smoke","matrix"))
-    task.add_argument("--verify",metavar="RUN_ID")
+    task.add_argument("--verify",metavar="RUN_ID",type=run_id)
+    task.add_argument("--collect",metavar="RUN_ID",type=run_id,
+                      help="Retrieve a completed run again without restarting services")
+    parser.add_argument("--keep-raw-remote",action="store_true",
+                        help="Omit per-call logs from --run or --collect downloads")
     args = parser.parse_args()
     if args.run:
-        run(args.run)
+        run(args.run,args.keep_raw_remote)
+    elif args.collect:
+        folder = Path("revision/runs")/args.collect/("collect-"+uuid.uuid4().hex[:8])
+        folder.mkdir(parents=True)
+        download(read_nodes()[0].conn_addr(),args.collect,folder,args.keep_raw_remote,True)
+    elif args.keep_raw_remote:
+        parser.error("--verify always processes raw logs on CloudLab")
     else:
         verify(args.verify)
