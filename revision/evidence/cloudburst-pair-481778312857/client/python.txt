@@ -1,0 +1,16 @@
+certifi==2026.11.20
+charset-normalizer==3.5.3
+cloudpickle==2.2.1
+idna==3.22
+numpy==1.26.4
+pandas==1.5.3
+protobuf==3.20.3
+pyarrow==11.0.0
+python-dateutil==3.0.0
+pytz==2026.6
+PyYAML==6.0.2
+pyzmq==25.1.2
+requests==2.32.5
+six==1.17.0
+tzdata==2026.6
+urllib3==2.8.1

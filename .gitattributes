@@ -5,3 +5,6 @@
 *.cmake text eol=lf
 CMakeLists.txt text eol=lf
 revision/evidence/redis-*/raw.csv text eol=lf
+revision/evidence/pocket-*/*.csv text eol=lf
+revision/evidence/offload-*/*.csv text eol=lf
+revision/evidence/offload-*/audit/*.csv text eol=lf

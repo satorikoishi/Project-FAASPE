@@ -1,0 +1,6 @@
+square verified
+client and ring verified AnnaIpcClient
+1 {'path': 'ipc', 'width': 1, 'seed': 77002, 'n': 1000, 'trace': 'e31c0100d8099c84d2fbcd615b0b421e1ad609d3e85b7c003f4bff237e43f783', 'outputs': '39a93e37aa1afb007f0fbfb422e27947e6d2980d7c9392f56e467813a0a842b3', 'snapshot': '16d8dfbc2a2b0be638a0c90c8624550eff25a0da9d1d6513a1f655417e537347'}
+4 {'path': 'ipc', 'width': 4, 'seed': 77002, 'n': 1000, 'trace': 'e31c0100d8099c84d2fbcd615b0b421e1ad609d3e85b7c003f4bff237e43f783', 'outputs': '39a93e37aa1afb007f0fbfb422e27947e6d2980d7c9392f56e467813a0a842b3', 'snapshot': '16d8dfbc2a2b0be638a0c90c8624550eff25a0da9d1d6513a1f655417e537347'}
+16 {'path': 'ipc', 'width': 16, 'seed': 77002, 'n': 1000, 'trace': 'e31c0100d8099c84d2fbcd615b0b421e1ad609d3e85b7c003f4bff237e43f783', 'outputs': '39a93e37aa1afb007f0fbfb422e27947e6d2980d7c9392f56e467813a0a842b3', 'snapshot': '16d8dfbc2a2b0be638a0c90c8624550eff25a0da9d1d6513a1f655417e537347'}
+32 {'path': 'ipc', 'width': 32, 'seed': 77002, 'n': 1000, 'trace': 'e31c0100d8099c84d2fbcd615b0b421e1ad609d3e85b7c003f4bff237e43f783', 'outputs': '39a93e37aa1afb007f0fbfb422e27947e6d2980d7c9392f56e467813a0a842b3', 'snapshot': '16d8dfbc2a2b0be638a0c90c8624550eff25a0da9d1d6513a1f655417e537347'}

@@ -1,0 +1,26 @@
+{
+  "design": "verify",
+  "host_count": 1,
+  "tcp_bind": "127.0.0.1",
+  "paths": [
+    "AnnaTcpClient",
+    "AnnaIpcClient"
+  ],
+  "future_batch_widths": [
+    1,
+    4,
+    16,
+    32
+  ],
+  "requests_per_path": 4000,
+  "checks": [
+    "square",
+    "executor client class",
+    "128 links via executor",
+    "per-call CRC",
+    "unique request sequence",
+    "same traces and results",
+    "final 128 links via direct Anna client"
+  ],
+  "matched_reference": "checked-950b0cbb326b chain seed 77002"
+}

@@ -1,0 +1,54 @@
+workspace=offload-preflight-bxLn5RD5
+started=2026-12-30T04:10:53Z
+PRETTY_NAME="Ubuntu 22.04.2 LTS"
+5.15.0-203-generic x86_64
+gcc available
+make available
+git available
+pkg-config available
+cargo absent from PATH
+rustc absent from PATH
+rustup absent from PATH
+ofed_info absent from PATH
+gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0
+02:00.0 Ethernet controller [0200]: Broadcom Inc. and subsidiaries NetXtreme BCM5720 Gigabit Ethernet PCIe [14e4:165f]
+02:00.1 Ethernet controller [0200]: Broadcom Inc. and subsidiaries NetXtreme BCM5720 Gigabit Ethernet PCIe [14e4:165f]
+04:00.0 Ethernet controller [0200]: Intel Corporation Ethernet Controller X710 for 10GbE SFP+ [8086:1572] (rev 01)
+04:00.1 Ethernet controller [0200]: Intel Corporation Ethernet Controller X710 for 10GbE SFP+ [8086:1572] (rev 01)
+06:00.0 Ethernet controller [0200]: Intel Corporation I350 Gigabit Network Connection [8086:1521] (rev 01)
+06:00.1 Ethernet controller [0200]: Intel Corporation I350 Gigabit Network Connection [8086:1521] (rev 01)
+06:00.2 Ethernet controller [0200]: Intel Corporation I350 Gigabit Network Connection [8086:1521] (rev 01)
+06:00.3 Ethernet controller [0200]: Intel Corporation I350 Gigabit Network Connection [8086:1521] (rev 01)
+HugePages_Total:       0
+Hugepagesize:       2048 kB
+ens1f1 absent
+libdpdk missing from pkg-config
+libibverbs missing from pkg-config
+libpcap missing from pkg-config
+numa missing from pkg-config
+rte_eal.h compile check failed
+infiniband/verbs.h compile check failed
+pcap.h compile check failed
+numa.h compile check failed
+0e153ba01e77d6b14b65149519aa9b9f4c2fddbb	refs/tags/ATC'20
+repository=utah-scs/splinter
+commit=0e153ba01e77d6b14b65149519aa9b9f4c2fddbb 2019-09-16T16:26:16-06:00
+no top-level setup.sh
+7:DPDK_VER=${DPDK_VER-"17.08"}
+51:default = ["pushback", "ml-model"]
+54:pushback = [] # Consider extension for pushback if this feature is enabled.
+33:const MAX_RX_PACKETS: usize = 32;
+37:const CREDIT_LIMIT_US: f64 = 0.5f64;
+177:        let time_trigger: u64 = 2000 * credit as u64;
+243:                        && (queue_length >= MAX_RX_PACKETS / 8 || difference > time_trigger)
+sandstorm/src/common.rs:48:pub const GET_CREDIT: u64 = 0;
+sandstorm/src/common.rs:50:pub const PUT_CREDIT: u64 = 0;
+sandstorm/src/common.rs:52:pub const MULTIGET_CREDIT: u64 = 0;
+38d2b43d5dc2178ad1e2c42e57999605a57e2a7da275367bf36c95769a0abd85  db/src/sched.rs
+3735bf2048db936db2d9f607449d59b2171c28735ff348c7a27084a6d59d27ec  db/src/context.rs
+checking ethpacket.c in clean checkout, without bootstrapping DPDK
+ethpacket.c:1:10: fatal error: rte_config.h: No such file or directory
+    1 | #include <rte_config.h>
+      |          ^~~~~~~~~~~~~~
+compilation terminated.
+Prerequisite inspection complete

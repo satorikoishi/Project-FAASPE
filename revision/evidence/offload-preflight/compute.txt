@@ -1,0 +1,75 @@
+workspace=offload-preflight-mOiZbx0d
+started=2026-12-30T03:57:34Z
+PRETTY_NAME="Ubuntu 22.04.2 LTS"
+5.15.0-203-generic x86_64
+gcc available
+make available
+git available
+pkg-config available
+cargo absent from PATH
+rustc absent from PATH
+rustup absent from PATH
+ofed_info absent from PATH
+gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0
+02:00.0 Ethernet controller [0200]: Broadcom Inc. and subsidiaries NetXtreme BCM5720 Gigabit Ethernet PCIe [14e4:165f]
+02:00.1 Ethernet controller [0200]: Broadcom Inc. and subsidiaries NetXtreme BCM5720 Gigabit Ethernet PCIe [14e4:165f]
+04:00.0 Ethernet controller [0200]: Intel Corporation Ethernet Controller X710 for 10GbE SFP+ [8086:1572] (rev 01)
+04:00.1 Ethernet controller [0200]: Intel Corporation Ethernet Controller X710 for 10GbE SFP+ [8086:1572] (rev 01)
+06:00.0 Ethernet controller [0200]: Intel Corporation I350 Gigabit Network Connection [8086:1521] (rev 01)
+06:00.1 Ethernet controller [0200]: Intel Corporation I350 Gigabit Network Connection [8086:1521] (rev 01)
+06:00.2 Ethernet controller [0200]: Intel Corporation I350 Gigabit Network Connection [8086:1521] (rev 01)
+06:00.3 Ethernet controller [0200]: Intel Corporation I350 Gigabit Network Connection [8086:1521] (rev 01)
+HugePages_Total:       0
+Hugepagesize:       2048 kB
+ens1f1 absent
+libdpdk missing from pkg-config
+libibverbs missing from pkg-config
+libpcap missing from pkg-config
+numa missing from pkg-config
+rte_eal.h compile check failed
+infiniband/verbs.h compile check failed
+pcap.h compile check failed
+numa.h compile check failed
+repository=SymbioticLab/Kayak
+commit=1e09ed4966f1ff7569e8969a10b6388deea23962 2021-07-08T10:46:12-04:00
+16:rustup default nightly-2021-03-24
+17:#rustup default nightly
+28:PCI=$(python ./net/3rdparty/dpdk/usertools/dpdk-devbind.py --status-dev=net | grep ens1f1 | grep Active | tail -1 | awk '{ print $1 }')
+29:MAC=$(ethtool -P ens1f1 | awk '{ print $3 }')
+7:DPDK_VER=${DPDK_VER-"17.08"}
+51:default = []
+54:pushback = [] # Consider extension for pushback if this feature is enabled.
+75:slo = 240000
+78:kayak_rloop_factor = 4000
+81:kayak_xloop_factor = 40000
+84:invoke_p = 100
+87:max_out = 16
+99ca1c1b2cafe8f73e0a8b0eacf87948a04ca4957ca7f662d390332d40397245  splinter/src/bin/client/pushback-kayak.rs
+checking ethpacket.c in clean checkout, without bootstrapping DPDK
+ethpacket.c:1:10: fatal error: rte_config.h: No such file or directory
+    1 | #include <rte_config.h>
+      |          ^~~~~~~~~~~~~~
+compilation terminated.
+repository=utah-scs/splinter
+commit=7382303182863a3f2ca575a3c421fdf4361885de 2020-07-28T01:56:10-06:00
+14:rustup default nightly
+25:PCI=$(python ./net/3rdparty/dpdk/usertools/dpdk-devbind.py --status-dev=net | grep ens1f1 | grep Active | tail -1 | awk '{ print $1 }')
+26:MAC=$(ethtool -P ens1f1 | awk '{ print $3 }')
+7:DPDK_VER=${DPDK_VER-"17.08"}
+51:default = []
+54:pushback = [] # Consider extension for pushback if this feature is enabled.
+33:const MAX_RX_PACKETS: usize = 32;
+37:const CREDIT_LIMIT_US: f64 = 0.5f64;
+177:        let time_trigger: u64 = 2000 * credit as u64;
+243:                        && (queue_length >= MAX_RX_PACKETS / 8 || difference > time_trigger)
+sandstorm/src/common.rs:48:pub const GET_CREDIT: u64 = 0;
+sandstorm/src/common.rs:50:pub const PUT_CREDIT: u64 = 0;
+sandstorm/src/common.rs:52:pub const MULTIGET_CREDIT: u64 = 0;
+38d2b43d5dc2178ad1e2c42e57999605a57e2a7da275367bf36c95769a0abd85  db/src/sched.rs
+4fa79e9527b7ddbe16d11e295affec1f7004fc8084e5987ea3cb22ed1414c980  db/src/context.rs
+checking ethpacket.c in clean checkout, without bootstrapping DPDK
+ethpacket.c:1:10: fatal error: rte_config.h: No such file or directory
+    1 | #include <rte_config.h>
+      |          ^~~~~~~~~~~~~~
+compilation terminated.
+Prerequisite inspection complete

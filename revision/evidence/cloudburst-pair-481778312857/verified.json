@@ -1,0 +1,25 @@
+{
+  "hosts": 2,
+  "executor": "10.10.1.1",
+  "anna": "10.10.1.2",
+  "batch_widths": [
+    1,
+    4,
+    16,
+    32
+  ],
+  "paths": [
+    "AnnaTcpClient",
+    "AnnaIpcClient"
+  ],
+  "seed": 77002,
+  "requests_per_path": 4000,
+  "validation": [
+    "client class",
+    "input and output digests",
+    "per-call sequence and CRC",
+    "128 ring links before and after",
+    "private TCP sessions"
+  ],
+  "matched_reference": "checked-950b0cbb326b chain"
+}

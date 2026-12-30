@@ -1,0 +1,113 @@
+[main] INFO org.apache.crail - crail.namenode.address crail://10.10.1.2:55210?id=0&size=1
+[Thread-1] INFO org.apache.crail - adding datanode /10.10.1.2:55211 of type 0 to storage class 0
+[main] INFO org.apache.crail - new connection from /10.10.1.1:45092
+[main] INFO org.apache.crail - new connection from /10.10.1.1:38272
+[main] INFO org.apache.crail - new connection from /10.10.1.1:38288
+[main] INFO org.apache.crail - new connection from /10.10.1.1:38300
+[main] INFO org.apache.crail - new connection from /10.10.1.1:38306
+[main] INFO org.apache.crail - new connection from /10.10.1.1:38308
+[main] INFO org.apache.crail - new connection from /10.10.1.1:60734
+[main] INFO org.apache.crail - new connection from /10.10.1.1:60746
+[main] INFO org.apache.crail - new connection from /10.10.1.1:60752
+[main] INFO org.apache.crail - new connection from /10.10.1.1:60760
+[main] INFO org.apache.crail - new connection from /10.10.1.1:60772
+[main] INFO org.apache.crail - new connection from /10.10.1.1:60784
+[main] INFO org.apache.crail - new connection from /10.10.1.1:60796
+[main] INFO org.apache.crail - new connection from /10.10.1.1:60808
+[main] INFO org.apache.crail - new connection from /10.10.1.1:60812
+[main] INFO org.apache.crail - new connection from /10.10.1.1:60818
+[main] INFO org.apache.crail - new connection from /10.10.1.1:60830
+[main] INFO org.apache.crail - new connection from /10.10.1.1:60844
+[main] INFO org.apache.crail - new connection from /10.10.1.1:60848
+[main] INFO org.apache.crail - new connection from /10.10.1.1:60856
+[main] INFO org.apache.crail - new connection from /10.10.1.1:60872
+[main] INFO org.apache.crail - new connection from /10.10.1.1:60868
+[main] INFO org.apache.crail - new connection from /10.10.1.1:60884
+[main] INFO org.apache.crail - new connection from /10.10.1.1:60892
+[main] INFO org.apache.crail - new connection from /10.10.1.1:60906
+[main] INFO org.apache.crail - new connection from /10.10.1.1:60918
+[main] INFO org.apache.crail - new connection from /10.10.1.1:60920
+[main] INFO org.apache.crail - new connection from /10.10.1.1:60944
+[main] INFO org.apache.crail - new connection from /10.10.1.1:60956
+[main] INFO org.apache.crail - new connection from /10.10.1.1:60954
+[main] INFO org.apache.crail - new connection from /10.10.1.1:60968
+[main] INFO org.apache.crail - new connection from /10.10.1.1:60966
+[main] INFO org.apache.crail - new connection from /10.10.1.1:60992
+[main] INFO org.apache.crail - new connection from /10.10.1.1:60996
+[main] INFO org.apache.crail - new connection from /10.10.1.1:32776
+[main] INFO org.apache.crail - new connection from /10.10.1.1:32784
+[main] INFO org.apache.crail - new connection from /10.10.1.1:32790
+[main] INFO org.apache.crail - new connection from /10.10.1.1:32806
+[main] INFO org.apache.crail - new connection from /10.10.1.1:32816
+[main] INFO org.apache.crail - new connection from /10.10.1.1:32828
+[main] INFO org.apache.crail - new connection from /10.10.1.1:32840
+[main] INFO org.apache.crail - new connection from /10.10.1.1:32844
+[main] INFO org.apache.crail - new connection from /10.10.1.1:32850
+[main] INFO org.apache.crail - new connection from /10.10.1.1:32862
+[main] INFO org.apache.crail - new connection from /10.10.1.1:32864
+[main] INFO org.apache.crail - new connection from /10.10.1.1:32878
+[main] INFO org.apache.crail - new connection from /10.10.1.1:32892
+[main] INFO org.apache.crail - new connection from /10.10.1.1:32898
+[main] INFO org.apache.crail - new connection from /10.10.1.1:32908
+[main] INFO org.apache.crail - new connection from /10.10.1.1:32918
+[main] INFO org.apache.crail - new connection from /10.10.1.1:32930
+[main] INFO org.apache.crail - new connection from /10.10.1.1:32932
+[main] INFO org.apache.crail - new connection from /10.10.1.1:32936
+[main] INFO org.apache.crail - new connection from /10.10.1.1:32952
+[main] INFO org.apache.crail - crail.namenode.address crail://10.10.1.2:55210
+[Thread-1] INFO org.apache.crail - running TCP storage server, address /10.10.1.2:55211
+[main] INFO org.apache.crail - datanode1 statistics, freeBlocks 32768
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:58280
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:43028
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:43040
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:43044
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:43058
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:43066
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:38752
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:38760
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:38784
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:38788
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:38820
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:38774
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:38770
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:38772
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:38840
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:38848
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:38796
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:38862
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:38810
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:38836
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:38856
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:38794
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:38874
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:38890
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:38882
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:38906
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:38912
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:38910
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:38938
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:38942
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:38954
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:38928
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:39012
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:39028
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:39058
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:38974
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:38998
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:38990
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:39036
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:39066
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:38956
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:39020
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:39048
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:38978
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:39074
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:39126
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:39092
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:39070
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:39108
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:39062
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:39142
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:39086
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:39104
+[Thread-1] INFO org.apache.crail - new connection /10.10.1.1:39122
