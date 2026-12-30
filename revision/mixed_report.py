@@ -108,11 +108,11 @@ def pairs(runs):
     for r in runs:
         groups[r["case"],r["budget"],r["cap"],r["rep"]][r["variant"]] = r
     for (case,budget,cap,rep),group in groups.items():
-        for v in ("Shared","Joint","Pending","History"):
+        for v in ("Shared","Joint","Pending","History","Guarded","Twin"):
             if v not in group:
                 continue
             for b,base in group.items():
-                if b==v or (v=="Shared" and b!="Lane"):
+                if b==v or (v=="Shared" and b!="Lane") or (v=="Twin" and b!="Storage"):
                     continue
                 a = group[v]
                 out.append(dict(case=case,budget=budget,cap=cap,rep=rep,variant=v,baseline=b,
@@ -151,6 +151,40 @@ def plot(dest,summary):
     fig.tight_layout(rect=(0,.02,1,1-.65/fig.get_figheight()))
     for ext in ("pdf","png"):
         fig.savefig(dest/("mixed."+ext),dpi=150,bbox_inches="tight")
+    plt.close(fig)
+
+
+def confirm_plot(dest,raw):
+    """Show every paired round, including the duplicate storage control."""
+    comparisons = [("Twin","Storage"),("Shared","Lane"),("Joint","Storage"),
+                   ("Guarded","Storage"),("Guarded","Joint"),("Guarded","Depth")]
+    cases = ("explicit","header","shift")
+    fig,axes = plt.subplots(3,2,figsize=(9.2,7.6),sharex="col")
+    for i,(case,label) in enumerate(zip(cases,("Known length","Header length","Less reuse + CPU shift"))):
+        for j,(key,title) in enumerate((("throughput_pct","Throughput gain (%)"),
+                                        ("p99_saving_pct","p99 reduction (%)"))):
+            ax = axes[i,j]
+            ax.axvline(0,color="#758190",lw=.9)
+            for k,(v,b) in enumerate(comparisons):
+                vals = [r[key] for r in raw if (r["case"],r["variant"],r["baseline"])==(case,v,b)]
+                lo,mid,hi = np.percentile(vals,[25,50,75])
+                color = "#657288" if k==0 else "#176986"
+                ax.scatter(vals,np.linspace(k-.13,k+.13,len(vals)),c=color,s=10,alpha=.55)
+                ax.plot([lo,hi],[k,k],lw=3,c=color)
+                ax.scatter([mid],[k],marker="D",s=22,color="#ab3f17",zorder=3)
+            ax.set_yticks(range(len(comparisons)),[v+" vs "+b if j==0 else "" for v,b in comparisons])
+            ax.invert_yaxis()
+            ax.tick_params(labelsize=8)
+            ax.grid(axis="x",alpha=.2)
+            if i==0:
+                ax.set_title(title)
+            if j==0:
+                ax.set_ylabel(label,fontsize=9)
+    fig.tight_layout(rect=(0,.05,1,.99))
+    fig.text(.5,.02,"Cap 32. Dots show seven paired rounds, lines the IQR and diamonds the median. Positive favors the first policy.",
+             ha="center",fontsize=9)
+    for ext in ("pdf","png"):
+        fig.savefig(dest/("confirm."+ext),dpi=150,bbox_inches="tight")
     plt.close(fig)
 
 
@@ -206,7 +240,9 @@ def analyze(root,dest):
     raw,paired = pairs(runs)
     table(dest/"paired.csv",raw)
     table(dest/"paired_summary.csv",paired)
-    if mode!="mixed-smoke":
+    if mode=="mixed-confirm":
+        confirm_plot(dest,raw)
+    elif mode!="mixed-smoke":
         plot(dest,summary)
     report = dict(tag=initial["tag"],mode=mode,arms=len(runs),requests=initial["requests"],
                   threshold=threshold,recovered=design["recovered_arms"],

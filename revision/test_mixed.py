@@ -109,3 +109,15 @@ def test_round_recovery(tmp_path):
     (old/"raw"/(records[0]["name"]+".jsonl.gz")).write_bytes(b"")
     with pytest.raises(ValueError, match="changed checkpoint"):
         restore(old,bad,"mixed-main")
+
+
+def test_guard_and_identical_control():
+    for v,expected in (("Joint","native"),("Guarded","func")):
+        r = Router(v,32,False,costs(),4)
+        r.load["func"] = 50
+        assert r.issue(0,37,8,0).side==expected
+        assert r.issue(1,37,2,0).side=="native"
+    for d in (None,1,8):
+        a,b = [Router(v,32,not d,costs(),4) for v in ("Storage","Twin")]
+        assert a.issue(0,37,d,0)==b.issue(0,37,d,0)
+    assert len(list(schedule("mixed-confirm")))==175

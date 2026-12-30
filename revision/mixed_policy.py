@@ -10,6 +10,7 @@ WORK = (0, 100000)
 SIDES = ("native", "func")
 VARIANTS = ("Compute", "Storage", "Lane", "Shared", "Depth", "Count",
             "Cost", "History", "Pending", "Joint")
+CONFIRM = ("Storage","Twin","Depth","Lane","Shared","History","Pending","Joint","Guarded")
 
 
 @dataclass
@@ -68,7 +69,7 @@ class Profile:
 
 class Router:
     def __init__(self, variant, cap, hidden, costs, threshold):
-        if variant not in VARIANTS:
+        if variant not in VARIANTS+CONFIRM:
             raise ValueError(variant)
         self.variant = variant
         self.profiles = [Profile(hidden) for _ in range(
@@ -86,7 +87,7 @@ class Router:
         v = self.variant
         if self.profiles:
             return self.profile(lane).issue(depth)
-        if v in ("Compute","Storage"):
+        if v in ("Compute","Storage","Twin"):
             return Ticket("native" if v=="Compute" else "func","fixed")
         if v=="Count":
             if self.pending["native"]==self.pending["func"]:
@@ -96,7 +97,7 @@ class Router:
                 side = min(self.pending,key=self.pending.get)
             self.pending[side] += 1
             return Ticket(side,"count")
-        if depth is None and v in ("History","Joint","Depth"):
+        if depth is None and v in ("History","Joint","Guarded","Depth"):
             depth = self.visits.get(root)
             reason = "history" if depth else "cold"
         else:
@@ -106,9 +107,13 @@ class Router:
         if v=="Depth":
             return Ticket("native" if predicted<self.threshold else "func",reason,predicted)
         costs = self.costs[predicted,loops]
-        backlog = v in ("Pending","Joint")
+        backlog = v in ("Pending","Joint","Guarded")
         c,s = (costs[k][0]+(self.load[k] if backlog else 0) for k in SIDES)
         side = "native" if c<=s else "func"
+        # Limit extra work caused by queue balancing. No observed test latency
+        # or queue state at the other host is available to the controller.
+        if v=="Guarded" and costs[side][0]>2*min(costs[k][0] for k in SIDES):
+            side = min(SIDES,key=lambda k:costs[k][0])
         charge = costs[side][1] if backlog else 0
         self.load[side] += charge
         self.pending[side] += 1
@@ -117,12 +122,12 @@ class Router:
     def finish(self,lane,root,ticket,visits,latency,meta):
         if self.profiles:
             return self.profile(lane).finish(ticket,latency,meta)
-        if self.variant in ("History","Joint","Depth") and ticket.reason in ("history","cold"):
+        if self.variant in ("History","Joint","Guarded","Depth") and ticket.reason in ("history","cold"):
             self.visits[root] = visits
             self.visits.move_to_end(root)
             if len(self.visits)>64:
                 self.visits.popitem(last=False)
-        if self.variant not in ("Compute","Storage","Depth"):
+        if self.variant not in ("Compute","Storage","Twin","Depth"):
             side = ticket.side
             self.pending[side] -= 1
             self.load[side] = self.load[side]-ticket.charge if self.pending[side] else 0.

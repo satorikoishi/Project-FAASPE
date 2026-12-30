@@ -90,7 +90,7 @@ def verify(tag,mixed=False):
 if __name__=="__main__":
     parser = argparse.ArgumentParser()
     task = parser.add_mutually_exclusive_group(required=True)
-    task.add_argument("--run",choices=("smoke","matrix","mixed-smoke","mixed-main","mixed-holdout"))
+    task.add_argument("--run",choices=("smoke","matrix","mixed-smoke","mixed-main","mixed-holdout","mixed-confirm"))
     task.add_argument("--verify",metavar="RUN_ID",type=run_id)
     task.add_argument("--verify-mixed",metavar="RUN_ID",type=run_id)
     task.add_argument("--resume-mixed",metavar="RUN_ID",type=run_id,
