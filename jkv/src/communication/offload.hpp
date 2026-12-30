@@ -31,7 +31,7 @@ struct Task {
     bool parse() {
         if (req.reqtype()!=Request::FUNC) return true;
         eligible = req.key()=="asfp";
-        if (!eligible && req.key()!="walk" && req.key()!="calibrate") return false;
+        if (!eligible && req.key()!="walk" && req.key()!="calibrate" && req.key()!="scan") return false;
         std::istringstream in(req.payload().value());
         std::string extra;
         return (in >> next >> depth >> loops >> state >> d >> overhead) && !(in >> extra)
@@ -70,6 +70,13 @@ struct Task {
             if (!ok || v.first.size()!=100 || v.second!=1) throw std::runtime_error("ring");
             reads.emplace_back(next,std::move(v));
             auto t = cpu_ns();
+            // In the optional scan, the first value encodes the total list length.
+            // The caller supplies an upper bound only, never the observed length.
+            if (reads.size()==1 && req.key()=="scan") {
+                unsigned length = reads.front().second.first[9]-'0';
+                if (!length || length>depth) throw std::runtime_error("invalid scan length");
+                depth = length;
+            }
             next = reads.back().second.first.substr(0,9);
             state = t4_work(loops,state ^ static_cast<uint32_t>(std::stoul(next.substr(5))));
             compute += cpu_ns()-t;

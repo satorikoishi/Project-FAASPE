@@ -28,7 +28,7 @@ def download(client,tag,local,compact,require_complete=False):
     print(local,flush=True)
 
 
-def run(mode,compact):
+def run(mode,compact,resume=None):
     client,store = [n.conn_addr() for n in read_nodes()]
     if client==store:
         raise ValueError("two distinct nodes required")
@@ -52,9 +52,14 @@ def run(mode,compact):
             try:
                 if server.stdout.readline()!=b"ready\n":
                     raise RuntimeError("J-KV startup")
+                mixed = mode.startswith("mixed-")
+                tests = ("faaspe/tests/test_profiling_meta.py revision/test_*.py" if mixed
+                         else "revision/test_offload.py revision/test_t4.py")
+                study = "mixed_study.py" if mixed else "offload_study.py"
                 cmd = (f"cd {remote} && set -eo pipefail && "
-                       f"{py} -m pytest -q revision/test_offload.py revision/test_t4.py "
-                       f"| tee output/tests.txt && {py} -u revision/offload_study.py {tag} {mode}")
+                       f"{py} -m pytest -q {tests} | tee output/tests.txt && "
+                       f"{py} -u revision/{study} {tag} {mode}"
+                       + (" "+run_id(resume) if resume else ""))
                 subprocess.run(ssh(client,cmd),check=True)
             finally:
                 server.stdin.close()
@@ -64,9 +69,8 @@ def run(mode,compact):
         download(client,tag,local,compact)
 
 
-def verify(tag):
-    if not re.fullmatch("offload-[a-f0-9]{12}",tag):
-        raise ValueError("invalid run")
+def verify(tag,mixed=False):
+    run_id(tag)
     client = read_nodes()[0].conn_addr()
     name = "audit-"+uuid.uuid4().hex[:8]
     folder = Path("revision/runs")/tag/name
@@ -74,7 +78,8 @@ def verify(tag):
     cmd = (f"set -eu; cd projects/{tag}; mkdir {name}; cat > {name}/validate.py; "
            f"PYTHONPATH=$PWD/revision ~/t01-env/bin/python {name}/validate.py {name}/results; "
            f"cd {name}; sha256sum validate.py > results/analysis.sha256")
-    subprocess.run(ssh(client,cmd),input=Path("revision/offload_verify.py").read_bytes(),check=True)
+    checker = "mixed_report.py" if mixed else "offload_verify.py"
+    subprocess.run(ssh(client,cmd),input=(Path("revision")/checker).read_bytes(),check=True)
     with (folder/"audit.tar.gz").open("xb") as f:
         subprocess.run(ssh(client,f"cd projects/{tag}/{name} && tar czf - results"),stdout=f,check=True)
     with tarfile.open(folder/"audit.tar.gz") as tar:
@@ -85,8 +90,11 @@ def verify(tag):
 if __name__=="__main__":
     parser = argparse.ArgumentParser()
     task = parser.add_mutually_exclusive_group(required=True)
-    task.add_argument("--run",choices=("smoke","matrix"))
+    task.add_argument("--run",choices=("smoke","matrix","mixed-smoke","mixed-main","mixed-holdout"))
     task.add_argument("--verify",metavar="RUN_ID",type=run_id)
+    task.add_argument("--verify-mixed",metavar="RUN_ID",type=run_id)
+    task.add_argument("--resume-mixed",metavar="RUN_ID",type=run_id,
+                      help="Reuse complete paired rounds in a fresh mixed run")
     task.add_argument("--collect",metavar="RUN_ID",type=run_id,
                       help="Retrieve a completed run again without restarting services")
     parser.add_argument("--keep-raw-remote",action="store_true",
@@ -94,6 +102,8 @@ if __name__=="__main__":
     args = parser.parse_args()
     if args.run:
         run(args.run,args.keep_raw_remote)
+    elif args.resume_mixed:
+        run("mixed-resume",args.keep_raw_remote,args.resume_mixed)
     elif args.collect:
         folder = Path("revision/runs")/args.collect/("collect-"+uuid.uuid4().hex[:8])
         folder.mkdir(parents=True)
@@ -101,4 +111,4 @@ if __name__=="__main__":
     elif args.keep_raw_remote:
         parser.error("--verify always processes raw logs on CloudLab")
     else:
-        verify(args.verify)
+        verify(args.verify or args.verify_mixed, bool(args.verify_mixed))
