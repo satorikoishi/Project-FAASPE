@@ -7,6 +7,9 @@
 #include <thread>
 #include "jkv.pb.h"
 #include "util/config.hpp"
+#ifdef FAASPE_OFFLOAD
+#include "offload.hpp"
+#endif
 #ifdef FAASPE_T4
 #include <condition_variable>
 #include <deque>
@@ -56,7 +59,9 @@ ZMQServer::ZMQServer(AbstractKVStore& store, const std::string& send_addr, const
 }
 
 void ZMQServer::Start() {
-#ifdef FAASPE_T4
+#ifdef FAASPE_OFFLOAD
+    offload::serve(store_, recv_socket_, send_socket_);
+#elif defined(FAASPE_T4)
     // A single socket owner receives. A single L0 worker serializes all service,
     // including PING and GET/PUT. Do not count transport time as application queueing.
     if (async_func_) throw std::logic_error("T4 requires L0");

@@ -16,6 +16,14 @@ cd jkv
 sed -i 's/Protobuf CONFIG REQUIRED/Protobuf REQUIRED/;s#^set(_PROTOBUF_LIBPROTOBUF .*#set(_PROTOBUF_LIBPROTOBUF protobuf)#;s#^set(_PROTOBUF_PROTOC .*#set(_PROTOBUF_PROTOC /usr/bin/protoc)#' CMakeLists.txt
 sed 's/10.0.16.45/10.10.1.2/g;s/50050/54100/' config/config.example > config/config.ini
 flags=-DFAASPE_T1
+if [ "${2:-}" = offload ]; then
+  flags="$flags -DFAASPE_T4 -DFAASPE_OFFLOAD"
+  # Limit the standalone experimental services to their private interfaces.
+  sed -i "s|tcp://\\*:[{][}]|tcp://$ip:{}|g" src/util/config.hpp
+  grep -Fq "tcp://$ip:{}" src/util/config.hpp
+  g++ -O3 -shared -fPIC src/store/t4_work.cpp -o t4_work.so
+  printf '\ntarget_sources(jkv_server PRIVATE src/store/t4_work.cpp)\n' >> CMakeLists.txt
+fi
 if [ "${2:-}" = t4 ]; then
   flags="$flags -DFAASPE_T4"
   g++ -O3 -shared -fPIC src/store/t4_work.cpp -o t4_work.so
