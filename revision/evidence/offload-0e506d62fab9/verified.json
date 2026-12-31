@@ -1,0 +1,9 @@
+{
+  "tag": "offload-0e506d62fab9",
+  "mode": "mixed-main",
+  "arms": 440,
+  "requests": 252160,
+  "errors": 0,
+  "snapshot": "5de48982f9323456d0b5bca4a0de1df9f30146f467b4b260fc806322d5d070b0",
+  "checked": "terminal key, CPU, visits, cache and store versions"
+}

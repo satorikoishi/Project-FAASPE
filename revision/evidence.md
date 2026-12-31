@@ -1,204 +1,83 @@
-# FaaSPE · IEEE TCC 大修进展与证据评估
+# FaaSPE 大修证据索引
 
-最新进展见[大修实验与投稿判断](major-revision.md)、[逐条回复草稿](reviewer-response.md)和[方法及有效性边界](validity.md)。下文保留早期评估。
+本索引覆盖 [T0–T5 任务书](../FaaSPE-TCC-Codex.md)。审稿编号与[英文逐条回复草稿](reviewer-response.md)对应，章节指投稿版。已完成实验、建议改稿和已修改稿件是三个不同状态。本文只确认前两项，论文排版、页码和正式回复仍待作者定稿。
 
-后续工作见[局部增强设计讨论](profiler-proposal.md)和[新增 CloudLab 消融及负结果](profiler-results.md)。下文保留增强前的证据判断。
+**最新补证对应 R1.3、R1.4 和 R3 主 3–4。** [本轮报告和复现入口](revision-progress.md)给出共享 Profiler、真实混合计算、值决定访问次数的敏感性实验与负结果。[主批](evidence/offload-0e506d62fab9/audit/paired_summary.csv)表明短调用序列会放大重复探索成本。[低复用批](evidence/offload-51b9f7d32b6f/audit/paired_summary.csv)中，相对只估在途工作量，增加历史未稳定改善吞吐。正文及修改摘要见[英文草稿](manuscript-revisions.md)。
 
-评估范围为投稿版论文、三位审稿人的意见，以及 `tcc-major-revision` 分支截至 `bb6ac94` 的代码和 CloudLab 记录。审稿编号沿用[任务书](../FaaSPE-TCC-Codex.md)。本文是返修工作报告，文中的改进方案尚未实现或验证。
+[七轮追加验证](evidence/offload-f608e7e98165/audit/paired_summary.csv)中，Guarded 相比有历史的串行校准深度阈值，在 header 取得吞吐 +22.76%、p99 降低 11.38%，低复用时降至 +3.90% 和 0.82%。[独立阈值检验](evidence/offload-c96b35a41703/audit/paired_summary.csv)中，已知长度时对 D8 吞吐只高 1.56%，未知长度时相对无历史版本的吞吐变化分别为 −0.42% 和 −0.71%。两批均为 32 个在途请求，不能以整套收益替代单项消融。最新 [105 项测试](evidence/offload-c96b35a41703/tests.txt)和[恢复复查](evidence/offload-7e84a00e0bfa/checked.json)均在 CloudLab 通过。
 
-## 一、目前可以向审稿人主张什么
+**优先修改三项主张。** 把缓存和减少传输产生的收益与选择算法的增量分开。保留原 Profiler 输给简单规则的场景。撤下缺少底层记录的历史跨系统百分比，包括依赖旧柱图的 76% 和 98–99% 结论。新数据支持在明确条件下讨论何时选侧、何时反馈有用，以及决策开销何时抵消收益。
 
-**建议先修正论文的核心结论，再决定是否引入新算法。** 已经有较完整的同平台对照，能够分开观察缓存、执行位置、反馈和负载的影响。最难回答的问题也因此更清楚了。只看整体系统相对于远程读写的加速，会高估自适应算法的贡献。现有证据不足以支撑原稿中关于 Profiler 持续纠错、低开销和全面优于简单策略的叙述。
+[大修实验报告](major-revision.md)讨论算法与投稿风险，[外部基线报告](external-baselines.md)补充后续部署，[测量方法](validity.md)说明计时、参考代价与失效条件。早期 [T0/T1 审计](audit.md)、[T2/T3](T2-T3.md)、[T4](T4.md)和 [Profiler 消融](profiler-results.md)中的“未部署”“下一轮”只描述各自当时的状态。旧版评估可用 `git show db32c67:revision/evidence.md` 查阅。
 
-|优先级|结论与依据|对稿件的直接影响|
+## 一、从审稿意见定位证据
+
+### R1　系统贡献和放置效果
+
+|编号与状态|可直接核对的证据|修改位置和结论边界|
 |---|---|---|
-|最高|Dynamic Input 中，热缓存把纯计算侧 executor p50 从 7.238 降至 1.633 ms。Depth+Size 为 1.019 ms，完整策略为 1.208 ms。|承认缓存收益，单列在相同缓存之上放置策略的增量。摘要不能把系统总收益归给 Profiler。|
-|最高|在两条动态轨迹上，完整策略的累计执行时延五轮均高于关闭超限探索的版本。深读高负载时，已有的固定选择还能压过心跳反馈。|原版保留为对照。把“预测超限能纠正错误”改为可检验假设，优先解决过期决策。|
-|最高|Fig. 6a 的连字疑问已查清，但外部原始记录缺失，历史图中还存在指定执行侧和业务操作不等价。|重画或撤下相关比较。未恢复逐柱依据前，撤下依赖这些柱子的百分比，包括摘要中的最高加速主张。|
-|高|真实并发、争用和 CPU 配额不对称都测过。CPU 差值修正既修复过错放，也引入过 100% 错放。|可报告适用边界和反例。修正模型保持可选，不能当作通用改进。|
-|高|两节点实验没有覆盖商业平台、六分片、任意用户函数隔离或故障恢复。|收窄适用范围，单独论证平台前提、系统贡献和安全边界。这几项无法靠更多延迟曲线解决。|
+|R1.1　部分支持|[J-KV 接口](../jkv/proto/jkv.proto)、[首次读改道](../jkv/src/cache/cache.cpp)、[Redis 实机实验](redis-study.md)。已有存储可执行受限的服务端遍历和复制。|§I、III-B、IV、VI，Tables II、VII。将 J-KV 定位为可控制两条路径的实验载体。说明版本读写、同分片受信操作、安全改道与负载观测的接口要求。尚无“必须自建”或首创性的证据。|
+|R1.2　等计算成本假设有反例|[原模型先导](evidence/t4-875d523a0d23/derived/cpu.csv)、[异构图](evidence/t4-f0948f1a6bd0/derived/figures/heterogeneity.pdf)、[追加消融](evidence/t4-51fb53747c5f/derived/cpu_summary.csv)。存储 worker 限至 25%、深度 1、256 KiB、重计算时，原版、固定差值、Combined-Delta 的执行器 p50 分别为 22.37、15.04、7.87 ms。|§III-C、式 (4)–(6)、§V。两侧计算相等才能消去。固定差值仍会被大小触发覆盖，同配也可能退化。追加消融仅 3 轮，每点 8 次预热、32 次计量，多项修正一起变动。单列[校准成本](evidence/t4-51fb53747c5f/calibration-slow-storage.csv)。|
+|R1.3　超限与错放不等价|[严格错误诊断](evidence/t23-b26b938cbebe/derived/diagnosis_summary.csv)、[事件及恢复](evidence/t23-b26b938cbebe/derived/recovery.csv)、[净收益](evidence/t23-b26b938cbebe/derived/benefit_summary.csv)。Dynamic Input 中超限精确率 5.62%，召回率 5.45%，未超限条件下的错误概率 35.47%。原版每千次比 NoViolation 多花 147.61 ms 执行时间。|§III-D、Fig. 8、Tables V–VI。这批预热已安装覆盖决策，测量期无普通窗口更新。逐次诊断不能解释启动探索的事件精度。保留[两种反例测试](test_metrics23.py)和另一组[5% 容差诊断](evidence/checked-950b0cbb326b/derived/violations_summary.csv)。|
+|R1.4　增益取决于基线|[固定轨迹表](evidence/t23-b26b938cbebe/derived/metrics_summary.csv)中，Dynamic Input 的远程访问、热缓存计算、Depth+Size、原版执行器 p50 为 7.238、1.633、1.019、1.208 ms。[新输入配对](evidence/checked-2a65c4f86662/derived/savings_summary.csv)中，LearnedAD 在图访问比原版节省 59.98% 请求累计时间，比 K-Only 慢 8.18%，只胜出 1/5 轮。|§V-B–C、Fig. 8。固定路径、命中规则、强启发式、原版与增强逐层比较。图上对无历史 Early 的配对节省为 63.97%。支持静态分析的其他五种输入并未调用访问次数历史，不能把它们的收益都归给学习。|
 
-**推荐的论文主线**是研究有计算侧缓存、可注册存储侧函数的平台上，一次调用应在哪里执行，以及何时值得为改变选择付出探索成本。按同一条轨迹依次展示远程访问、缓存、简单选侧、负载信息和在线探索。若补测后复杂策略仍无稳定净收益，保留可复现的负结果，将简单策略作为首选方案，并相应修改标题、摘要、贡献和结论。此时仍存在新颖性风险，需要用机制分析与平台对照来回答。
+### R2　部署前提、新颖性和实验有效性
 
-## 二、已完成工作和实验边界
-
-|阶段|原有基础及本轮增量|可核验的交付|
+|编号与状态|可直接核对的证据|修改位置和结论边界|
 |---|---|---|
-|T0|追查 C++ J-KV、Python 注册与控制器、原始应用、绘图和 Oracle，复核论文与代码差异。|[实现审计](audit.md) · [逐柱来源](evidence/history/fig6a_sources.csv) · [Table V 历史行](evidence/history/table_v_audit.csv)|
-|T1|复用原有 Arbiter、Profiler 与 RPC。新增逐请求日志、可禁用观测、强制两侧、安全改道、等价内建回放及输出核验。|[配置](paper.json) · [汇总](evidence/summary.csv) · [观测开销](evidence/logging.csv) · [归档](evidence/t01-ecaa5183ba3f.tar.gz)。79 组，62,829 次正式调用，26 项测试通过。|
-|T2|同一 J-KV 上加入 Remote-GET/PUT、Size-Only、Depth-Threshold、Depth+Size。独立校准选 d=8、未知深度默认计算侧。加入链表、低频和动态轨迹。|[实验说明](T2-T3.md) · [冻结参数](evidence/t23-b26b938cbebe/frozen.json) · [核验记录](evidence/t23-b26b938cbebe/derived/verified.json)。T2/T3 共 24 场景 × 13 策略 × 5 轮，1,317,095 次测量，另有 123,565 次预热。|
-|T3|新增 FaaSPE-NoViolation，仅关超限启动，保留未知分析探索、重验、心跳与大小改道。区分超限、错放、探索事件、后悔值和实际累计代价。|[测试](evidence/t23-b26b938cbebe/tests.txt)共 48 项通过，含分析测试。[诊断](evidence/t23-b26b938cbebe/derived/diagnosis_summary.csv) · [逐轮净收益](evidence/t23-b26b938cbebe/derived/benefit.csv) · [逐身份数据](evidence/t23-b26b938cbebe/derived/low_frequency.csv)|
-|T4|新增多在途请求、独立后台 FUNC、队列时间戳、关闭心跳对照、两侧 CPU 配额、真实计算核和可选差值修正。|[实验说明](T4.md) · [并发核验](evidence/t4-8e148d2e5db6/derived/verified.json) · [原模型预实验](evidence/t4-875d523a0d23/derived/cpu.csv) · [异构正式表](evidence/t4-f0948f1a6bd0/derived/cpu_summary.csv)。最小验证包中 64 项测试通过。|
-|T5|已有分批部署、验证、汇总、绘图、证据索引和原始记录备份。|部分完成。旧图来源、可移植恢复及断点续跑、论文成稿和逐点回复仍待完成。|
+|R2 主 1　部分支持|[平台能力和文献依据](platform-evidence.md)、[双机 Cloudburst 验证](evidence/cloudburst-pair-481778312857/verified.json)。计算实例可以远程访问存储。|§I–II。明确哪些是实际平台能力，哪些要求存储运营者预先部署操作。缺少商业 FaaS 开放任意存储端函数的证据。|
+|R2 主 2　范围须收窄|[独立身份实验](evidence/t23-b26b938cbebe/derived/low_frequency_summary.csv)每种长度每轮 10 个身份，1、5、20、100 次，无预热。[图前缀](evidence/checked-2a65c4f86662/derived/prefix_summary.csv)前 100 次累计中位数为原版 224.16、LearnedAD 104.19、K-Only 94.37 ms。|§I–II、§V。说明注册、短调用历史与逐调用输入的意义。前缀相互重叠，不同身份共享实现。无容器冷启动或生产生命周期分布，问题也适用于其他存算分离环境。|
+|R2 主 3　有条件支持|[Hit、Hit+Size、Hit+Depth+Size 对照](evidence/checked-daa1c3e82f15/derived/savings_summary.csv)、[阈值敏感性](evidence/checked-950b0cbb326b/derived/savings_summary.csv)。[learn](evidence/checked-2a65c4f86662/derived/cache_summary.csv) 的切换点深度恰为阈值 3，LearnedAD 与 Depth+Size 都选存储。|§III、§V。解释命中后为什么仍有串行访问成本。此切换点不能证明在线跟随冷热变化。与 Depth+Size 相比，LearnedAD 在链表仅节省 0.75%，切换时反而慢 0.38%。|
+|R2 其他 1　新设置可追溯|[拓扑及默认参数](paper.json)、[T1 输入清单](evidence/manifest.json)、[观测开销](evidence/logging.csv)、[计时细节](validity.md)。|§II-B、§V-A。写出双机单分片、请求端和控制器同机、缓存准备、预热、执行器和客户端口径。原稿 1+6+1 拓扑未重现。|
+|R2 其他 2　真实争用已测|[后台生成器](background4.py)、[阶段数据](evidence/t4-8e148d2e5db6/derived/load.csv)、[时间序列](evidence/t4-8e148d2e5db6/derived/figures/switching.pdf)。深读 4 路时，原版前台 FUNC 排队 p50 为 0.013→30.528→0.013 ms，心跳 RTT 为 0.989→51.434→0.911 ms。|§II-B、§V。区分实际到达与完成，并列排队、探针和请求尾延迟。排队仅覆盖到达分片后至派发前。[Dynamic Load](T2-T3.md) 向 FUNC 和 PING 注入 0/2 ms，单列为受控实验。|
+|R2 其他 3　待改稿|[实现术语](audit.md)、[分析器](../faaspe/lib/ast_analyzer.py)。|§II–IV 首次出现时展开 Abstract Syntax Tree、Reverse Polish Notation、Optimistic Concurrency Control，统一 OCC 拼写。|
+|R2 其他 4　保障缺证|[信任边界](platform-evidence.md)、[OCC 实现](../jkv/src/store/occkvs.cpp)、[协议](../jkv/proto/jkv.proto)。实测主路径为单分片内存 LWW、受信任内联操作。|§III–IV。区分原型与拟议设计。未验证不可信租户隔离、跨分片事务、主备切换、重复写恢复。删除或限定相关保证。|
+|R2 其他 5　实机与策略复现均有|[外部系统清单](external-baselines.md)、[Offload 原始策略来源](offload-sources.md)、[J-KV 策略复查图](evidence/offload-3eaa3d4b9f1f/audit/offload.pdf)。存在固定存储优于 FaaSPE-Direct 的场景。|§V、相关工作。按下表分开展示后端内对照、上游服务验证和 J-KV 策略复现。不能推导四个外部系统的整体排名。|
+|R2 其他 6　旧模拟缺证，已有替代测量|[Pocket 来源追溯](audit.md)、[上游实测](pocket.md)、[六轮输入复核](evidence/pocket-bec3dabfa787/audit.json)。新部署能在 CloudLab 完成真实读写。|§V-A–B。删去笼统的 AWS 不兼容说法，说明旧模拟缺哪些映射。声明新部署未启用 Kubernetes、弹性分层与 Lambda。|
 
-测试集有重叠，不累加。修订专用构建与回放没有替换默认部署。以下结果均取自已完成的记录，本次整理没有新增实验。
+### R3　原图、回退语义与并发
 
-### 哪些数字可以相互比较
-
-- 投稿版 §V 用一台平台、六台 J-KV 和独立请求机，常规点为五轮，每轮 100 次预热加 1,000 次测量，闭环并发 1。修订实测为两台 CloudLab，第一台兼请求端和控制器，第二台单分片 LWW，使用直接回放与 L0。原始脚本还存在独立预热进程、300 次短轨迹等差异。当前数据能在同批内比较策略，不能据此复现或否定原集群的精确数值。
-- T2/T3 常规点沿用五轮和 100+1,000，保持 trace、数据快照、缓存初态和计时一致。绕缓存是 Remote-GET/PUT 的实验变量。低频点不预热策略，复制点只检查写正确性。T4 用独立运行的时间窗口或固定 CPU 调用数。试跑、冒烟和正式数据分开。
-- T2/T3 的 Dynamic Load **注入** 0/2 ms。T4 的低高低负载为**真实**后台 FUNC，异构为**真实 CPU 运算与配额限制**。Pocket 属历史模拟，参数链不全。Kayak、ASFP 为本平台随机代理。未执行的外部部署不填数字。
-- executor 从选侧后计到业务返回，包含 RPC 和改道。客户端还包括控制器等开销。本文一般给出五轮统计量的中位数，配对差先按轮相减。各轮和四分位距见链接。相同 trace 不保证相同的瞬时排队，不把数百万条相关请求当成独立重复。
-
-## 三、原稿必须纠正的证据问题
-
-### Fig. 4、Fig. 6a 与外部基线
-
-[核查图](evidence/history/fig6a_audit.pdf)和 PDF 的四个独立文字操作确认，**File-replicator 两柱为 33、40 ms，K-hop 两柱为 78、80 ms**，均按 Cloudburst、Pocket 顺序排列。绘图代码将超高柱的正数截成整数并挤在同一高度，形成视觉上的 3340 和 7880。可用分面、独立标注和明确单位解决排版问题。四个未截断的中位数仍缺失，核查图只用于解释标签。
-
-1. Fig. 4 测单 GET，Fig. 6a 测函数。历史数据中 1 MiB 冷 GET 的 FaaSPE 与 Cloudburst 分别为 23.945 和 17.770 ms，100 KiB 热 GET 也有反向结果。应逐大小报告正负收益。复制原始 1 MiB 经 Base64 后为 1,398,104 B，等价回放需 1 GET 和 1 PUT。应报告逐请求串行往返、字节和耗时，不能相加两个独立中位数来解释整函数。
-2. 原绘图按应用选 local 或 remote 行。原 File-replicator 远端只调用 NONE，未写回目标。原 K-hop 的远端只取起点，K=1 确为一次 GET，K=2 不能据此认定遍历完成。原链表和 User-follow 也存在操作差异。修订版只对特定内建操作验证访问与终态，尚缺六个应用的等价全流程重跑。旧图不能证明在线选择取得了这些延迟。
-3. 作者确认的 Pocket-DRAM 来源为 Klimovic 等，OSDI 2018，印刷页 436 Fig. 5。无负载 AWS Lambda、1 KB 的 PUT 为 437 μs、GET 为 317 μs。Fig. 6 的 1 MB 结果是 100 个 Lambda 聚合吞吐。缺大小映射、单位转换、注入位置、实际 I/O 是否重复计费、排队及 AWS 部署障碍记录。即使补齐引文，仍不能反推出整次复制延迟。
-4. Cloudburst 缺部署版本、命令及原始应用 CSV。Kayak 和 ASFP 对应的入口分别随机各半选侧、20% pushback 与 80% FUNC。优先恢复外部实测材料。恢复不了就移除相关主图与精确加速百分比，保留明确标注的代理和同平台控制组。Remote-GET/PUT 能回答访问路径问题，不能代替完整外部系统比较。
-
-### 从函数注册到最终执行
-
-[注册代码](../faaspe/platform/function.py)读取预置 profile，独立 [AST 分析器](../faaspe/lib/ast_analyzer.py)尚未自动接入注册。查找目标函数用 `ast.walk`，产生 RPN 的表达式遍历为递归后序 DFS。应修正 Algorithm 1，说明条件分支和未知循环的近似。Table I 要区分链表负载类别和实测深度。正文浅访问为 1，旧绘图选 2，handler 需要显式 DEPTH。
-
-[Arbiter](../faaspe/lib/arbiter.py)在静态分析不可用时返回 AD 未知，建议 storage。没有 K-hop 名称特判。[Profiler](../faaspe/lib/profiler.py)开启未知探索后，第一次实际探索从 compute 开始，按最终侧各收 10 个样本，再固定到中位数较低的一侧。未知函数按含预热的总调用序号每 100 次重验。支持 RPN 的函数一旦固定，原规则不会定期重验。正文应同时说清默认建议、是否开启探索、初选和最终侧。
-
-原 C++ 大小触发点是 LWW 热 GET、≥102,400 B，默认调用 NONE。修订配置为 ≥131,072 B，只允许首个有安全标记且未产生副作用的读改道。不能将修订路径的安全性追溯到默认实现。旧缓存未找到 LRU 淘汰，LWW 写失败传播也需核查。OCC 在本地互斥区验证和提交，默认 L0 内联。L1、L2 的进程选项不能证明多租户隔离。缺跨分片事务、主备复制、选主和恢复验证，§III–IV 应明确这些限制。
-
-## 四、放置算法的主要困境
-
-### 1. 简单策略已经很强
-
-历史 Table V 的动态轨迹使用规则 Oracle，逐行匹配和旧 normalized_regret 的算法见[审计第三节](audit.md)。例如旧 Dynamic Input 为 300 次、92.33% 匹配，旧 Dynamic Load 为 100%。新实验按同输入、位置和负载阶段强制两侧，取多轮 executor 中位数 C、S。NPL 为最终侧参考代价之和除以逐位置 min(C,S) 之和，1 为参考最优。regret 为二者的代价差，平局两侧都算正确。这个离线参考不包含全部实际路径开销，也无法知道同一时刻另一侧的真实队列。不能把新旧准确率之差直接解释为性能退化。
-
-|T2/T3 正式场景|Depth+Size NPL|原完整策略 NPL|NoViolation NPL|原完整策略准确率|
-|---|---:|---:|---:|---:|
-|静态深度 3|1.0000|1.4103|1.0000|10.0%|
-|Dynamic Input|1.0002|1.2500|1.0002|72.5%|
-|Dynamic Load，注入|1.3072|1.1799|1.0000|83.5%|
-|K-hop Random|1.3458|1.4358|1.4358|76.4%|
-|K-hop Stable|1.4078|1.4944|1.4944|73.3%|
-
-依据为[全策略汇总](evidence/t23-b26b938cbebe/derived/metrics_summary.csv)、[扫描图](evidence/t23-b26b938cbebe/derived/figures/sweeps.pdf)和[动态对照图](evidence/t23-b26b938cbebe/derived/figures/dynamic.pdf)。完整策略在深度 1、6、8 等点也能达到 NPL 1。关键在于对手是否同样可以做到。Dynamic Input 中 Depth+Size 与 NoViolation 的准确率均为 99.5%。注入负载下完整策略优于 Depth+Size，但 NoViolation 更好，当前结果无法把收益归给超限探索。K-hop Stable 中完整策略优于只靠默认侧的 Arbiter-Only（NPL 1.7477），却不及校准后默认计算侧的简单策略。
-
-**应把同批实测时延放在 NPL 旁边。** 例如 Remote-GET/PUT 和缓存计算都选 compute，放置评分看不到绕缓存代价。注入负载下完整策略的 executor p50 为 0.551 ms，略低于 NoViolation 的 0.558 ms，但整轮累计用时更长。单报中位数会漏掉探索和慢请求。
-
-### 2. 超限信号不能可靠识别错放
-
-令 V 为执行后实测时延超过 1.5 × 估计值 + 200 μs，E 为最终侧按强制参考严格判错。两侧同时变慢时可出现 V 且没有 E。当前侧完全符合估计、另一侧仍更快时可出现 E 且没有 V。只凭单侧残差不能识别两侧代价次序。
-
-|有可用预测的全部测量样本|Precision P(E∣V)|Recall P(V∣E)|P(E∣未超限)|完整策略相对 NoViolation 多用的 executor 时间，每千次|多用的客户端累计时间，每千次|
-|---|---:|---:|---:|---:|---:|
-|Dynamic Input|5.62%|5.45%|35.47%|147.61 ms|149.11 ms|
-|Dynamic Load，注入|4.33%|5.88%|19.53%|127.86 ms|123.37 ms|
-
-[预测诊断图](evidence/t23-b26b938cbebe/derived/figures/profiler.pdf) · [累计代价与 IQR](evidence/t23-b26b938cbebe/derived/benefit_summary.csv)。上表将 CSV 中 NoViolation 减完整的差值反向表示为多用时间。两条轨迹的 executor 配对差 IQR 分别为 30.58、92.22 ms。Input 放宽到 5% 容忍带后 precision/recall 仍仅为 4.87%/4.78%。
-
-**需要补齐事件层面的证据。** 表中两条轨迹预测覆盖均为 100%，含探索或已固定选择下能计算的事后预测。Input 每轮预热期即启动一次探索并采满 20 个样本，测量期 1,000 次初选全由 override 决定，最终仍有 25.7% 大小改道。测量期没有普通窗口更新样本。上述 precision 不能当成预热期触发正确率，也不能由两条轨迹推论所有超限都是反向信号。下一轮需从第一个预热请求开始记录窗口、触发、换侧、首次恢复、未恢复和后续累计收益。
-
-### 3. 低触发率掩盖持续影响
-
-- 旧脚本混用了完成探索次数、处于回退状态的请求和启动事件。新口径按同一测量期请求总数分别计算启动率、探索样本占比与 override 覆盖率，另列重验和预热。K-hop 两条轨迹均为 **1% 启动、20% 探索、80% 固定选择**。每轮只有 100/1,000 个预测可评估，Random 仅一轮、Stable 仅两轮存在超限。不能拿少数有效轮的 precision 代表全体。未知探索不受 NoViolation 关闭超限的影响。
-- [低频实验](evidence/t23-b26b938cbebe/derived/figures/rare.pdf)每轮每档 10 个独立身份，同一函数逻辑、热数据、空策略历史。每身份调用 1、5、20、100 次时，完整策略累计 executor 分别为 **0.905、4.560、18.900、102.484 ms**，Depth+Size 为 **0.866、4.415、18.172、90.969 ms**。先取轮内身份中位数再跨轮汇总。20 次和 100 次档的探索占比分别为 21.5% 和 20%。现有样本未显示探索可在短生命周期内收回成本，不能外推到容器冷启动或十种不同业务。
-- 原稿 Table VI 的分析与控制开销应重新分项计量。T1 开启缓冲观测后静态和 Dynamic Input 的每请求墙钟差分别为 +53.19、+103.79 μs，包含反馈路径变化及噪声。注册分析、每次选侧、反馈更新、探测、日志和探索损失应分别报告，避免把观测开销当成算法本身。
-
-## 五、T4 的实测边界和反例
-
-### 并发与真实争用
-
-[并发曲线](evidence/t4-8e148d2e5db6/derived/figures/concurrency.pdf)覆盖 600 组，4,859,601 次前台请求零错误、零超时，93,000 个后台 FUNC 全收到应答。Dynamic Input、完整策略的[各档汇总](evidence/t4-8e148d2e5db6/derived/load_summary.csv)如下。高负载阶段是低高低序列的中段。
-
-|目标在途请求|空载完成数/s|高负载完成数/s|高负载客户端 p50 / p95 / p99，ms|高负载存储执行占比|
-|---:|---:|---:|---|---:|
-|1|381|284|1.85 / 6.09 / 28.37|25.4%|
-|4|2,573|789|3.89 / 13.49 / 40.02|76.7%|
-|16|5,399|1,012|13.05 / 44.23 / 53.22|71.8%|
-|32|5,504|1,221|27.47 / 61.07 / 68.73|60.2%|
-
-空载 16 到 32 仅多约 105 次/s，p95 从 3.96 升至 7.48 ms。修订路径新增接收线程、有界 FIFO 和一个服务线程，排队时间只涵盖 ZMQ 接收后至出队，缓存命中没有分片排队记录。并发通道维护各自策略历史，不能视作原控制器多线程共享历史的压测，也不能把平台瓶颈唯一归因于存储锁。
-
-[低高低时间序列](evidence/t4-8e148d2e5db6/derived/figures/switching.pdf)中，深读、并发 4、后台目标 25 → 260 → 25 FUNC/s，前台 FUNC 排队 p50 为 0.013 → 30.528 → 0.013 ms，心跳 RTT p50 为 0.989 → 51.434 → 0.911 ms，前台 p95 为 1.633 → 111.075 → 1.449 ms。说明系统感知到了负载变化。
-
-**感知到拥塞后仍可能继续选存储侧。** [逐轮路由](evidence/t4-8e148d2e5db6/derived/deep_routes.csv)显示，完整策略五轮高负载请求全部处于 fallback 且走存储，关闭心跳对照的存储占比中位数为 47.9%，p95 为 7.15 ms。完整策略 p95 跨轮为 10.22–222.07 ms。两组初始历史、探索和排队演化不同，关闭心跳组每轮还出现 80 次探索。该结果能反驳“心跳总会避开拥塞”，不能证明关闭心跳本身带来固定倍数的加速。
-
-### CPU 异构与可选修正
-
-先跑 324 组原算法预实验确认双向错放，再加入独立校准的 Δ 修正。正式实验共 945 组、94,500 次调用，另有 3 组校准。相同型号 CPU 上用 cgroup 限制两侧执行进程，配合真实运算，测的是配额差异。下表为重计算 120 万次运算、参考差超过 5% 才判错的五轮中位数。[逐轮原表](evidence/t4-f0948f1a6bd0/derived/cpu.csv) · [异构热图](evidence/t4-f0948f1a6bd0/derived/figures/heterogeneity.pdf)
-
-|配额及输入|仅 Arbiter，原版 → Δ 错放率|完整策略，原版 → Δ 错放率|
-|---|---:|---:|
-|计算侧 25%，深度 1，1 KiB|100% → 0%|2% → 0%|
-|存储侧 25%，深度 5，1 KiB|100% → 0%|3% → 4%|
-|两侧均 100%，深度 1，1 KiB|0% → 100%|3% → 100%|
-|存储侧 25%，深度 1，256 KiB|100% → 100%|100% → 100%|
-
-两处机制值得优先解决。同配时一次校准得到 Δ = −1.001 ms，评测强制两侧实际参考却是计算 4.027、存储 5.234 ms，方向相反。各配置重计算桶校准还需约 184–370 ms。另一处是存储受限的 256 KiB 场景，Δ 修正后初选全对，大小规则把它们全部改错。关闭改道后最终错误率为 0%，executor p50 从 22.426 降至 7.557 ms。应让大小、CPU 和拥塞共同参与最终判断，同时保留安全屏障。单个反例不足以支持全局关闭大小改道。
-
-## 六、逐条审稿意见与剩余工作
-
-“可回应”表示已有材料可以写入回复，仍需修改论文并给出页码。“部分”表示仅覆盖了问题的一部分。“反例”要求调整原结论。“缺证”表示关键主张还无法支持。
-
-|意见|判断及依据|建议修改位置与尚缺内容|
+|编号与状态|可直接核对的证据|修改位置和结论边界|
 |---|---|---|
-|R1.1 自建 J-KV 的必要性|部分，§二、三。已分离缓存和远程访问路径，未证明需要从头实现存储。|§I、III、相关工作。列出所需最小接口，包括版本化读写、同分片 FUNC、安全改道和负载观测。逐项说明已有系统可复用与需扩展之处，将 J-KV 定位为实验载体。|
-|R1.2 计算成本相等|反例，§五。双向错放已复现，固定 Δ 有回退。|§III 式 (4)–(6)、§V。写清等成本消去条件、独立校准代价、同配负对照和最终侧结果。|
-|R1.3 预测超限与错误放置|反例，§四。两个方向均不等价，实际累计收益为负。|Profiler、Fig. 8、Table V–VI。列两种反例、条件概率、样本覆盖、单次触发后的净收益和未恢复事件。|
-|R1.4 放置和系统收益混合|可回应同平台部分，§四。强基线在多点持平或更快。|§V 增加全策略表与低频图，明确最强简单基线，另补语义等价的真实应用。|
-|R2 主 1 平台假设|缺证，§二、三。可控实验环境支持注册 FUNC。|§I–II。补有来源的平台能力表，分别核实远程数据访问、存储附近执行、任意用户代码与隔离权限。无法核实的商业平台不列为已支持。|
-|R2 主 2 与 serverless 的联系|部分，§四。短调用历史有数据，尚无真实生命周期分布。|§I–II。承认存算分离问题更普遍，解释函数注册、输入变化、按调用决策与历史丢失。补真实调用轨迹或把低频结果限定为敏感性分析。|
-|R2 主 3 与缓存策略的区别|部分，§四、五。深度、大小、负载可改变选择，复杂控制器的优势未建立。|§III、V。固定命中状态改变深度、计算量和队列，增加只看命中与否的基线，检查何时值得选侧。|
-|R2 其他 1 动机实验配置|部分，§二。修订配置可追，旧配置不全。|§II.B 明列拓扑、执行线程、缓存初态、并发、样本和计时边界。找不回原设置就用明确标注的新实验替换。|
-|R2 其他 2 模拟争用|可回应，§五。有真实排队、心跳和前台尾延迟。|§II.B、V 主图使用真实时间序列。注入仅保留为受控对照，说明单服务线程和窗口长度。|
-|R2 其他 3 缩写|可回应，§三。|首次出现展开 Abstract Syntax Tree、Reverse Polish Notation、Optimistic Concurrency Control，统一为 OCC，修正 OCCC。|
-|R2 其他 4 威胁模型、隔离与容错|缺证，§三。默认路径无多租户与主备验证。|§III–IV 单列可信主体、允许的函数、资源与数据边界、进程失败及重试语义。删除未经实现的保证，若保留则补隔离、超时、崩溃与重复写测试。|
-|R2 其他 5 分离式系统基线|部分，§四。远程访问有实测，独立平台对照缺失。|§V、相关工作。优先选一个能部署且操作语义匹配的外部系统。明确可比部分，不能以代理代替。|
-|R2 其他 6 Pocket 公平性|缺证，§三。已知参数出处，模拟链和 AWS 不兼容原因未恢复。|§V-B 移出主结果。若保留在附录，补参数表、实测校验、部署障碍和误差范围。|
-|R3 主 1 Fig. 6a 与 Fig. 4|标签可回应，跨图定量解释仍缺证，§三。|图注列单位、工作量、冷热、访问数和返回语义。展示分开的四个标签，仅用可追溯数据画柱高。|
-|R3 主 2 Pocket 模拟|缺证，同 R2 其他 6。|说明移除理由或给出可复现模型，不能用聚合吞吐推算单次时延。|
-|R3 主 3 K-hop 与 Table III|可回应代码行为，§三、四。历史批次实际开关仍需确认。|Table III、§V-B 分列默认建议与开启探索后的序列，给 K=1/2、首样本、覆盖率和重验计数。|
-|R3 主 4 并发|可回应，§五。四档在途、吞吐、尾延迟、错误及放置均有。|§V 增加并发表、真实在途与饱和讨论，避免推广到多分片。|
-|R3 次 1 List-traversal|部分，§三。深度 1、4、16 已补测，旧图输入有冲突。|Table I、Fig. 6 分开标记负载类型和本次参数，使用可核实的实际访问深度。|
-|R3 次 2 BFS/DFS|可回应，§三。|Algorithm 1 改为与递归后序遍历一致，附一个表达式到 RPN 的例子。|
-|R3 次 3 文字错误|待改稿。|修正 we uses 和 SectionV-A1，统一章节交叉引用、单位、拼写与图表标注。|
+|R3 主 1　标签已核实，历史柱高缺证|[逐柱来源](evidence/history/fig6a_sources.csv)、[双栏标签核对图](evidence/history/fig6a_audit.pdf)。按 Cloudburst、Pocket 顺序，复制为 33、40 ms，K-hop 为 78、80 ms。两个相邻标签在缩图中连读。|Figs. 4、6a、摘要和结论。标签只证明显示整数。旧外部未取整值、重复和单位链不足，另有固定侧筛选、远程复制漏写及 p99 误差线问题。区分单 GET 与完整函数，撤下无依据柱高。|
+|R3 主 2　模拟参数未恢复|[溯源记录](audit.md)。Pocket 原论文 Fig. 5 是无负载 1 KB 访问，DRAM PUT/GET 为 437/317 µs。Fig. 6 是 100 个 Lambda 的 1 MB 聚合吞吐。|§V-B、Fig. 6a。仍缺按大小和操作的插值、注入位置、真实 I/O 是否重复计费及排队模型。不得倒推 1 MiB 单次时延，也不能用新实测拟合旧标签。|
+|R3 主 3　状态机已核实，旧开关缺证|[原 Profiler](../faaspe/lib/profiler.py)、[旧分母](evidence/history/table_v_audit.csv)、[新图访问记录](evidence/checked-2a65c4f86662/derived/metrics_summary.csv)。未知 RPN 的 Arbiter 建议为存储。打开未知探索即先采计算，再交替采样。原版仅在未知且已有覆盖决策时按总调用序号的 100 倍数重验。|Table III、Table V、§III-D、§V-B。库默认关闭未知探索且 R=0。历史 Random 的完成数为 1/300，无法据此复原 1% 启动率。learn 每轮 400 次，原版启动数中位为 5，启动率 1.25%，探索占 20.25%，覆盖占 79.75%。|
+|R3 主 4　并发已测|[600 组核验](evidence/t4-8e148d2e5db6/derived/verified.json)、[并发图](evidence/t4-8e148d2e5db6/derived/figures/concurrency.pdf)。1、4、16、32 路均达到目标峰值，4,859,601 次前台零错误和超时，93,000 次后台 FUNC。|§V。Dynamic Input 空载从 16 路到 32 路仅由 5,399 增至 5,504 次/秒，p95 由 3.96 增至 7.48 ms。单服务线程、共享缓存和事件循环都可能影响结果。|
+|R3 次 1　已有补测|[控制点](T2-T3.md)使用 1,000 键环和深度 1/4/16。[新依赖链](checked.py)使用 128 键环和多种深度。|Table I、Fig. 6。深度 1 只读一次。区分函数可能的访问类型与实际试验深度，旧绘图筛选冲突仍存。|
+|R3 次 2　待改稿|[AST Analyzer](../faaspe/lib/ast_analyzer.py)、[注册实验](checked.py)。|Algorithm 1 和 Table VI。区分函数发现和生成表达式，后者的递归后序遍历应写为深度优先。只对四个实验内核验证，旧预设表达式不能证明全应用静态覆盖。|
+|R3 次 3　待改稿|[逐条修改清单](reviewer-response.md)。|投稿版第 2、8 页改为 “we use” 和 “Section V-A1”，排版后复核引用，区分历史单位和新测量的 KiB、MiB。|
 
-## 七、建议按什么顺序继续
+## 二、批次与可比范围
 
-### P0 · 把可发表的结果和不能沿用的结果分开
+以下数量来自各批清单。[原有](audit.md)的注册、Arbiter、Profiler、缓存与触发路径作为对照。[策略扩展](policies.py)、[反馈消融](refined.py)、[首读和 LearnedAD](checked.py)、[T4](study4.py)及外部适配均通过实验入口运行。“原版”指相应实验环境内复用原决策逻辑，不能据此声称完整复刻投稿版系统。
 
-1. 先做一张从摘要、引言、Fig. 4/6/8、Table V/VI 到结论的数值清单。每项绑定版本、输入、两侧业务结果、分母、原始记录和制图入口。特别标记最高 99%、76%、File/K-hop 的 98–99% 和相对代理的 8–47%。缺证项在改稿时删除或替换，不能沿用旧数字配新图。
-2. 对复制、图遍历、链表和更新逐项核对**真实返回值、实际访问和最终持久状态**。补注册到运行的真实路径，记录自动分析成功率、手工 profile 比例和注册开销。对写和外部副作用只在隔离快照做两侧回放。无法取得原规模资源时，把双机结果单独命名并缩小结论范围。
-3. 并行整理平台前提、相关工作、威胁模型和故障语义。即使算法显著变快，R1.1 与 R2 的平台合理性、新颖性问题仍需独立回答。
-
-### P1 · 用能区分原因的最小补测决定算法去留
-
-以下是下一轮设计建议，所有新变体均需独立开关和新批次，原版保持可跑。
-
-|先验证的问题|最小改动与对照|依据什么决定保留|
-|---|---|---|
-|复杂模型是否值得保留|同一批冷、热策略历史下比较 Depth+Size、增加心跳的 Depth+Size、NoViolation 和完整策略。加只看缓存命中的控制。分开重放静态深度 3、Dynamic Input、注入负载和真实争用。|先看客户端累计时间、p95/p99 和失败率，辅以准确率和 regret。若简单版本已足够，正文明确其胜出场景。|
-|旧 override 是否压过心跳|仅改变已固定决策的失效条件。按可观测的输入桶分历史，队列估计持续跨越两侧成本差时使旧选择失效，加回切滞后防止震荡。与原版、无心跳、仅定期重验做对照。|按负载切换记录首个有效响应、恢复时间、连续错误次数、反复切换及尾延迟。T1 的定期重验已无明显优势，不能只调短 R。|
-|何时值得探索|把超限作为候选信号。用小批可比请求估计另一侧优势，优势覆盖探测、切换和预计剩余调用成本才继续。短历史限制探索预算，缺证时回到简单策略。禁止对生产写请求双执行。|在 1/5/20/100 次、稳定与突变负载下，从首请求开始计费。比较收益转正所需调用数，结束前未回本的单列。|
-|CPU 修正与改道冲突|先在代表性调用节奏分批校准。估计方向不稳或样本过期时退回原模型。安全 GET 得知大小后重新比较含 CPU、传输与排队的两侧成本。|同时报告同配、双向限额、小/大对象，以及初选和最终侧错误。计入校准开销。未解决同配回退前不启用默认修正。|
-
-实验前冻结输入桶、阈值、策略和主指标。当前轨迹用于发现问题，新种子、未见负载周期及不同工作集用于验证。策略顺序交错，按独立轮次给出配对差、区间和全部反例。真实争用延长稳态、重复多个低高低周期，核对实际到达率和队列积压，不用两次独立队列拼出逐请求最优侧。若相对最强简单基线没有可重复的净收益，停止扩大优化范围，收窄论文主张。
-
-### P2 · 完成交付和投稿
-
-- T5 还需从干净工作区验证恢复原始记录、按失败组断点续跑、重新聚合和逐图再生成。当前分析可以另存目录，重新发起新批次不等于从失败点恢复。补按场景的预计请求量、实际版本和公开数据清单。
-- 整理主文、独立补充材料与逐点回复。每条回复写清承认的问题、采取的动作、实测结果、限制和最终页码。核对编辑附件、篇幅、作者信息、图表标题和提交格式。本文不能替代最终 Summary of Changes。
-
-## 八、复核入口和归档
-
-从仓库根目录使用项目虚拟环境。以下是**重新运行已有实验**的命令，按行串行执行。入口读取 `faaspe/nodes.txt`，本机负责编排，构建、测试、测量和绘图在 CloudLab 执行。先按[部署说明](audit.md)准备节点，T4 另需 cgroup v2 和 systemd 权限。仅核对本报告可直接查看上方已归档表格。
-
-```powershell
-.\.venv\Scripts\python -B revision\cloudlab.py --run smoke
-.\.venv\Scripts\python -B revision\cloudlab.py --run full
-.\.venv\Scripts\python -B revision\cloudlab.py --run t23-smoke
-.\.venv\Scripts\python -B revision\cloudlab.py --run t23-full --keep-raw-remote
-.\.venv\Scripts\python -B revision\t4cloud.py --run preflight
-.\.venv\Scripts\python -B revision\t4cloud.py --run smoke
-.\.venv\Scripts\python -B revision\t4cloud.py --run pilot
-.\.venv\Scripts\python -B revision\t4cloud.py --run full --delta --keep-raw-remote
-```
-
-每批输出至 `revision/runs/<批次>/`，汇总和图见 `output/derived/` 或另存的分析目录。`--keep-raw-remote` 将大文件留在节点，释放节点前需另存。分项命令、离线重绘与 CSV 字段见 [T2/T3](T2-T3.md) 和 [T4](T4.md)。本次已核对的两份大归档仅本地备份，公开分支提供汇总、图和校验记录。
-
-|归档，相对 revision/runs/|SHA-256|
+|批次和类型|配置、结果和使用限制|
 |---|---|
-|`t23-b26b938cbebe/t23-records.tar`|`2f58707273f9964f8530b9ce313327a9a4e14a267861bce7a2254095e7fa1535`|
-|`t4-8e148d2e5db6/records-v1.tar`|`3bc7e776c6005446c69a7e2b5e8ff488a0f22769cb0c9aee7ad99a44de70190c`|
+|T0/T1　历史取证与双机实测|[运行清单](evidence/runs.csv)、[配对结果](evidence/paired.csv)、[审计命令](audit.md)。论文配置按 1 KiB、大小阈值 128 KiB、γ=1.5、δ=200 µs、W=10、V=5、E=每侧 10、R=100 保存。不同旧脚本的开关有差异。仅作实现核对与最小复现。|
+|[T23 全矩阵](evidence/t23-b26b938cbebe/derived/verified.json)　实测与单列注入|24 场景、13 策略、5 轮，常规每轮预热 100、计量 1,000，共 1,317,095 条计量。固定轨迹按位置取两侧各五轮执行器中位数。未知 AD 的默认侧在校准中选择。[阈值扫描](evidence/t23-b26b938cbebe/derived/figures/sweeps.pdf)、[探索诊断](evidence/t23-b26b938cbebe/derived/figures/profiler.pdf)、[低频图](evidence/t23-b26b938cbebe/derived/figures/rare.pdf)。Dynamic Input 与 Load 的输入不同，不能相减推断负载影响。|
+|[局部反馈消融](profiler-results.md)　实测与单列注入|[首次](evidence/t23-6fa3898b0898/derived/verified.json)、[扩展](evidence/t23-7fb576e372c2/derived/verified.json)、[缓存](evidence/t23-1e34fbe07020/derived/verified.json)、[300 次确认](evidence/t23-2cc1a0faa003/derived/comparisons_summary.csv)。确认批次中 Reuse 在 Dynamic Input 比原版节省 7.97% 客户端累计时间，仍比 Depth+Size 慢 0.72%。150 次先导未覆盖 K-hop Stable 的后半段。不可拼成同一组重复。|
+|[main](evidence/checked-daa1c3e82f15/design.json) 与 [long](evidence/checked-950b0cbb326b/design.json)　实测|常规点分别为 6×240 和 5×1,000，批次分别计入 77,640 和 250,000 次。main 每轮每策略 20 次复制，long 无复制。每臂无策略预热。重新分析后，[远程直连行](evidence/checked-daa1c3e82f15/derived/metrics.csv)的 NPL、准确率、错误和 regret 留空，缓存计算参考不能为绕缓存定价。两批没有 `no_miss` 子表。|
+|[lean](evidence/checked-054a39f45453/design.json) 与 [learn](evidence/checked-2a65c4f86662/design.json)　实测|lean 复用 main 输入，6×240，共 77,520 次，关闭两侧 CRC。learn 新种子，5×400，共 107,000 次，恢复 CRC。两批复制每臂各 20 次。CRC 计时内 Python 需编码、拼接，C++ 直接读缓冲区。校准和策略顺序也变了，不能相减当校验成本。[learn 配对图](evidence/checked-2a65c4f86662/derived/savings.pdf)与[校准记录](evidence/checked-2a65c4f86662/frozen.json)中 d=3，训练花费 7.53 秒。|
+|[T4 争用](evidence/t4-8e148d2e5db6/derived/load_summary.csv) 与 [异构](evidence/t4-f0948f1a6bd0/derived/cpu_summary.csv)　实测|[配置](t4.json)。并发各通道有独立历史。吞吐按阶段内成功完成数，延迟和存储占比按阶段内发起且成功的请求。真实 CPU 运算配合 worker 配额，未测异构指令集。异构主批有 945 个测量组、3 个校准组，勿把总组数 948 均算作评估。|
+|[signal](evidence/t4-601ab9bd3f80/derived/paired_summary.csv) 与 [gate](evidence/t4-1e52cca00c19/derived/paired_summary.csv)　实测|四路、深度 8、热 1 KiB，五轮，低高低每段 1 秒，目标后台速率 25/260/25 次每秒。每 50 ms 同计划 PING，Blind 屏蔽信号。高负载时原版相对 Blind 的配对吞吐变化分别为 −0.24% 和 −0.85%。[gate 图](evidence/t4-1e52cca00c19/derived/figures/signal.pdf)中 Gate 降低高负载尾延迟，恢复阶段吞吐却比原版低 40.59%。早期 NoHeartbeat 同时去掉流量和信号，不能据此单列心跳收益。|
+
+**计时与错误标签。** [checked](checked_report.py) 主指标为每轮请求进程累计时间，含同机 IPC、决策、执行、反馈和返回。每 50 次同步心跳、日志构造和结果核对计入循环墙钟，位于请求计时外。早期 T23 客户端计时可能包含上一次核验和探针。组内节省先算 `100 × (1 − 候选/对照)`，再取跨轮中位数。不能直接用两列中位数相除。不同组共用部署，五至六轮不能支持跨平台推广。
+
+**参考代价。** checked 用每个种子同位置的一对强制执行器时间，噪声大于 T23 的多次参考。NPL 按最终侧参考时间之和除以逐位置最小参考时间之和，平局算正确。另报 5% 容差。[诊断](metrics23.py)中的错误是放置错误，T4 中的错误是请求失败。原版在计算端未命中时可能借用存储端的事后估价。`no_miss` 保留直接下推且未探测缓存的调用，不能当作全热样本。checked 对未知深度固定从计算端开始的 Depth+Size 与 T23 的独立校准流程也有区别。真实争用没有逐请求同时刻的两侧最优标签。
+
+## 三、外部系统的证据等级
+
+|系统与状态|现有证据|不支持的推论|
+|---|---|---|
+|[Pocket](pocket.md)　上游服务实测|原 Java 元数据及 DRAM 服务，C++ 客户端[补两处返回值](evidence/pocket-bec3dabfa787/client.patch)。[六轮串行 8,160 次](evidence/pocket-bec3dabfa787/summary.csv)。1 MiB 原始数据经 Base64 编码后复制 p50 为 41.402 ms。图 k=1/2 的分轮 p50 中位为 0.192/2.110 ms，p95 为 0.353/14.983 ms。[并发读写](evidence/pocket-bec3dabfa787/concurrent.csv)各 3,392 次，均达到 1/4/16/32 的调用重叠峰值。|六轮输入与 main 匹配，目标为每次新建对象，J-KV 更新版本。并发有屏障，仅核验正确性和调用重叠。新结果与旧 40、80 ms 标签分列。|
+|[Cloudburst](cloudburst.md)　上游功能实测|[单机](evidence/cloudburst-6ed43098bff7/verified.json)与[双机](evidence/cloudburst-pair-481778312857/verified.json)各 8,000 次，直接 TCP 和本地 Anna 缓存路径，128 键环，复用 long 的一个 1,000 输入序列。|单执行器，批量提交 1/4/16/32 个 future 未证明相同数量的函数在执行。未重跑历史复制和 K-hop，不能作为完整应用排名。|
+|[Redis 6.0.16](redis-study.md)　后端内实测|[固定路径](evidence/redis-fd1c36e0f4e4/summary.csv)五轮 41,000 次，Lua 复制 p50 节省 95.07%，单读慢 13.20%。[策略适配](evidence/redis-3e59c5c01002/summary.csv)另测 36,000 次，Lookup 对固定 Lua 的累计时间节省为均匀 1.87%、浅读占优 8.74%。|无 J-KV 缓存、改道和实时负载。查表与手写深度 2 规则选侧一致。复制隔离性只在无并发写条件下比较，不能推断 FaaSPE 加速比。|
+|[Kayak-Loop、ASFP-Ready](external-baselines.md)　J-KV 策略实测|[独立矩阵](evidence/offload-3eaa3d4b9f1f/audit/checked.json)五轮 310 组，317,440 次只读调用，1,841 次回推。[含 CPU 工作、在途上限 64](evidence/offload-3eaa3d4b9f1f/summary.csv)时，固定存储与 FaaSPE-Direct 为 3,953 和 2,175 次/秒。Kayak-Loop 实际峰值中位为 25，p99 为 13.35 ms，未达 5 ms。|[原生环境预检](evidence/offload-preflight/)缺 DPDK 等依赖，原栈未跑。J-KV 版有限流、重算和计时差异，无主动心跳和首读改道。[先导批](evidence/offload-beaa6f1de9d3/verified.json)可能重叠其他任务，缺整组墙钟，勿合并为十轮。|
+
+## 四、复核与尚未完成的交付
+
+1. **最小验证。** 从仓库根目录用 `.\.venv\Scripts\python -B revision\cloudlab.py --run checked-smoke` 在两台 CloudLab 节点构建、测试和回放。[较早回归](evidence/checked-0ae0526c486d/tests.txt)为 93 项，[后续回归](evidence/checked-0253722fa5fb/tests.txt)为 96 项，[后者 1,360 次请求](evidence/checked-0253722fa5fb/verified.json)仅用于验收。测试集有重叠，勿相加。[T1 测试](test_t01.py)含手算 NPL=8/3。
+2. **重跑与重分析。** 按 [T1](audit.md)、[T23](T2-T3.md)、[并发与配额](T4.md)、[新策略及信号](major-revision.md)、[外部系统](external-baselines.md)各节命令顺序运行。节点见本地 `faaspe/nodes.txt`。本机仅编排和取回，构建、测试、分析、绘图都在 CloudLab。批次用对应配置、代码哈希和原始数据清单识别，重新发起会创建新目录。
+3. **归档和恢复。** `revision/runs/` 未入 Git。Pocket 和 Redis 的逐请求 CSV 已归档。J-KV 大批次公开摘要、清单和哈希，按旧 ID 重分析依赖节点上的原始目录或已恢复的备份。早期本地备份 `t23-b26b938cbebe/t23-records.tar` 和 `t4-8e148d2e5db6/records-v1.tar` 的 SHA-256 见本文件 `db32c67` 版末尾。Offload 的 `--collect` 可重取已完成批次，不能恢复任意中断的实验组。尚未证明从全新节点可逐图恢复全部历史结果。
+4. **投稿前。** 复核完整应用输出和多分片边界，或明确缩小结论。将未知访问次数、心跳调度和异构修正分开报告，尚无联合部署的普遍收益证据。核对摘要、Tables III–VII、图注和结论，待正式修订稿排版后补 Summary of Changes、页码和行号。
+5. **新混合实验的恢复。** 新增 `--resume-mixed`，从上一批已完成的配对轮次继续。校验代码、数据、冻结校准和已完成原始文件哈希，重跑未完成轮次。此功能只适用新混合驱动，旧实验仍按原脚本重放。

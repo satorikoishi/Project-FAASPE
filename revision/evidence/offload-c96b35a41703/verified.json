@@ -1,0 +1,9 @@
+{
+  "tag": "offload-c96b35a41703",
+  "mode": "mixed-thresholds",
+  "arms": 161,
+  "requests": 247296,
+  "errors": 0,
+  "snapshot": "30f4e5b61a60d9e0a504b4ab9792b85b0c33d50ecdbf67e219f6b9f27ab60c40",
+  "checked": "terminal key, CPU, visits, cache and store versions"
+}

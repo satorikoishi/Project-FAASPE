@@ -1,0 +1,9 @@
+{
+  "tag": "offload-f608e7e98165",
+  "mode": "mixed-confirm",
+  "arms": 175,
+  "requests": 268800,
+  "threshold": 2,
+  "recovered": 0,
+  "checks": "hashes, calibration, trace, results, overlap, all decisions and feedback in order"
+}

@@ -1,0 +1,9 @@
+{
+  "tag": "offload-0e506d62fab9",
+  "mode": "mixed-main",
+  "arms": 440,
+  "requests": 252160,
+  "threshold": 2,
+  "recovered": 0,
+  "checks": "hashes, calibration, trace, results, overlap, all decisions and feedback in order"
+}

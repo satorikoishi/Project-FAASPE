@@ -1,0 +1,9 @@
+{
+  "tag": "offload-f608e7e98165",
+  "mode": "mixed-confirm",
+  "arms": 175,
+  "requests": 268800,
+  "errors": 0,
+  "snapshot": "e9744e4b9023b3f0b316e13ceb10f4661514a866bb41809b4d8c6c05a32c6544",
+  "checked": "terminal key, CPU, visits, cache and store versions"
+}

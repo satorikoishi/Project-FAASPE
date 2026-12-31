@@ -1,5 +1,7 @@
 # FaaSPE 大修实验报告与投稿判断
 
+**后续实测和改稿。** 参见[当前优先级与混合并发复验](revision-progress.md)、[逐项证据](evidence.md)及[英文替换稿](manuscript-revisions.md)。下文保留早期批次的独立结论。
+
 **外部系统补充。** [最新部署、并发结果与复现命令](external-baselines.md)包含双机 Pocket DRAM、单机及双机 Cloudburst 的实机验证，以及在 J-KV 上重写的 Kayak-Loop 与 ASFP-Ready。新增批次独立于下文的早期实验。它们可以替换部分缺乏依据的模拟说明，仍不足以恢复历史数据或给出完整系统排名。
 
 ## 结论
@@ -113,7 +115,7 @@ Lookup 对 Profiler 分别节省 38.44%、43.70%，对固定 Lua 只节省 1.87%
 .\.venv\Scripts\python -B revision\redis_cloud.py --run mixed
 ```
 
-第一条是最小验证。最终代码在 CloudLab 完成[全部 93 项测试](evidence/checked-0ae0526c486d/tests.txt)和 [128 臂、1,360 次调用的冒烟校验](evidence/checked-0ae0526c486d/derived/verified.json)，这些调用不计入研究结果。后续每次建立新目录，默认取回原始文件。大批次可加 `--keep-raw-remote` 只取摘要，限 J-KV 脚本。本次按该方式执行，随后另行备份了六个 J-KV 批次并核对哈希。四批串行数据均在节点上读取初次清单验证，重新生成分析表，原始日志保持不变。分批测试记录包括 [gate 的 91 项](evidence/t4-1e52cca00c19/tests.txt)、[Redis 适配器的 7 项](evidence/redis-3e59c5c01002/tests.txt)及[重分析的 44 项](evidence/checked-2a65c4f86662/analysis-tests.txt)。各套件有交集。
+第一条是最小验证。该阶段的代码在 CloudLab 完成[93 项测试](evidence/checked-0ae0526c486d/tests.txt)和 [128 臂、1,360 次调用的冒烟校验](evidence/checked-0ae0526c486d/derived/verified.json)，这些调用不计入研究结果。后续每次建立新目录，默认取回原始文件。大批次可加 `--keep-raw-remote` 只取摘要，限 J-KV 脚本。本次按该方式执行，随后另行备份了六个 J-KV 批次并核对哈希。四批串行数据均在节点上读取初次清单验证，重新生成分析表，原始日志保持不变。分批测试记录包括 [gate 的 91 项](evidence/t4-1e52cca00c19/tests.txt)、[Redis 适配器的 7 项](evidence/redis-3e59c5c01002/tests.txt)及[重分析的 44 项](evidence/checked-2a65c4f86662/analysis-tests.txt)。各套件有交集。
 
 只读重分析的例子如下，要求相应批次仍位于第一台节点的 `~/projects`。
 
