@@ -14,7 +14,7 @@ import subprocess
 import sys
 import time
 
-from mixed_policy import Router, SIDES, DEPTHS, WORK, VARIANTS, CONFIRM
+from mixed_policy import Router, SIDES, DEPTHS, WORK, VARIANTS, CONFIRM, THRESHOLDS
 from offload_study import START
 from transport4 import Bus, Request, Response, now, reference
 from run import ROOT, OUT, digest, MODEL, CONFIG
@@ -23,17 +23,18 @@ from access_meta import InvocationAccessMeta, JKVAccessMeta
 
 CAL_ROOTS = (0, 8, 16, 24)
 SIZE = 256
-MODES = ("mixed-smoke","mixed-main","mixed-holdout","mixed-confirm")
+MODES = ("mixed-smoke","mixed-main","mixed-holdout","mixed-confirm","mixed-thresholds")
 
 
 def schedule(mode):
     if mode not in MODES:
         raise ValueError(mode)
-    if mode=="mixed-confirm":
+    if mode in ("mixed-confirm","mixed-thresholds"):
+        arms = CONFIRM if mode=="mixed-confirm" else THRESHOLDS
         for rep in range(7):
-            seed = 270301+rep*173
-            specs = [(case,v) for case in ("explicit","header","shift") for v in CONFIRM
-                     if case!="explicit" or v not in ("History","Pending")]
+            seed = (270301 if mode=="mixed-confirm" else 413911)+rep*173
+            specs = [(case,v) for case in ("explicit","header","shift") for v in arms
+                     if case!="explicit" or v not in ("History","Pending","NoHistory")]
             random.Random(seed+997).shuffle(specs)
             for case,v in specs:
                 yield dict(name=f"{case}-total-32-{v}-{rep}",rep=rep,seed=seed,
@@ -62,7 +63,8 @@ def schedule(mode):
 def dataset(mode):
     # Training lists occupy keys 0..31. No test traversal can enter these keys.
     lengths = list(DEPTHS)*64
-    random.Random({"mixed-holdout":51857,"mixed-confirm":75361}.get(mode,347)).shuffle(lengths)
+    random.Random({"mixed-holdout":51857,"mixed-confirm":75361,
+                   "mixed-thresholds":110789}.get(mode,347)).shuffle(lengths)
     for i,d in zip(CAL_ROOTS,DEPTHS):
         lengths[i] = d
     return lengths

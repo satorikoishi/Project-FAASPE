@@ -121,3 +121,16 @@ def test_guard_and_identical_control():
         a,b = [Router(v,32,not d,costs(),4) for v in ("Storage","Twin")]
         assert a.issue(0,37,d,0)==b.issue(0,37,d,0)
     assert len(list(schedule("mixed-confirm")))==175
+
+
+def test_threshold_family_is_complete_and_no_history_is_blind():
+    from mixed_policy import THRESHOLDS
+    for i,v in enumerate(THRESHOLDS[:5]):
+        r = Router(v,32,False,costs(),2)
+        assert [r.issue(j,32,d,0).side for j,d in enumerate(DEPTHS)]==["native"]*i+["func"]*(4-i)
+    for v in ("NoHistory","D2","D4","D8","Guarded"):
+        r = Router(v,1,True,costs(),2)
+        t = r.issue(0,97,None,0)
+        r.finish(0,97,t,1,12,None)
+        assert r.issue(0,97,None,0).predicted_depth==(4 if v=="NoHistory" else 1)
+    assert len(list(schedule("mixed-thresholds")))==161

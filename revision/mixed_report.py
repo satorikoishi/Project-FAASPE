@@ -154,10 +154,12 @@ def plot(dest,summary):
     plt.close(fig)
 
 
-def confirm_plot(dest,raw):
+def confirm_plot(dest,raw,thresholds=False):
     """Show every paired round, including the duplicate storage control."""
     comparisons = [("Twin","Storage"),("Shared","Lane"),("Joint","Storage"),
                    ("Guarded","Storage"),("Guarded","Joint"),("Guarded","Depth")]
+    if thresholds:
+        comparisons = [("Guarded",v) for v in ("Storage","D2","D4","D8","Compute","Count")]
     cases = ("explicit","header","shift")
     fig,axes = plt.subplots(3,2,figsize=(9.2,7.6),sharex="col")
     for i,(case,label) in enumerate(zip(cases,("Known length","Header length","Less reuse + CPU shift"))):
@@ -240,8 +242,8 @@ def analyze(root,dest):
     raw,paired = pairs(runs)
     table(dest/"paired.csv",raw)
     table(dest/"paired_summary.csv",paired)
-    if mode=="mixed-confirm":
-        confirm_plot(dest,raw)
+    if mode in ("mixed-confirm","mixed-thresholds"):
+        confirm_plot(dest,raw,mode=="mixed-thresholds")
     elif mode!="mixed-smoke":
         plot(dest,summary)
     report = dict(tag=initial["tag"],mode=mode,arms=len(runs),requests=initial["requests"],
